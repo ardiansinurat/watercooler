@@ -1,4 +1,6 @@
-# Kantor yang Lupa
+# Watercooler
+
+*(sebelumnya "Kantor yang Lupa")*
 
 Kantor 2D bergaya RPG di browser: karakter berjalan bebas di peta petak, masuk ruangan,
 mengobrol, dan menulis ke papan tulis. **Obrolan hanya terlihat oleh yang hadir saat itu** —

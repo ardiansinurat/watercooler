@@ -1,18 +1,21 @@
 {
-  "name": "kantor-yang-lupa",
+  "name": "watercooler",
   "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "author": "Ardian Sinurat",
-  "repository": "github:ardiansinurat/kantor-yang-lupa",
+  "repository": "github:ardiansinurat/watercooler",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "genmap": "node scripts/genmap.mjs",
-    "setup:assets": "node scripts/setup-assets.mjs"
+    "setup:assets": "node scripts/setup-assets.mjs",
+    "test:unit": "node tests/office.unit.mjs",
+    "test:e2e": "node tests/m2-eval.mjs"
   },
   "devDependencies": {
+    "puppeteer-core": "^25.4.0",
     "typescript": "^7.0.2",
     "vite": "^8.2.0"
   }

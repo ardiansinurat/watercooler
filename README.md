@@ -1,6 +1,6 @@
-# Kantor yang Lupa · *The Office That Forgets*
+# Watercooler
 
-*(product name pending — see [README.id.md](README.id.md) for Bahasa Indonesia)*
+*An office that forgets — see [README.id.md](README.id.md) for Bahasa Indonesia.*
 
 A browser-based, RPG-style 2D office: characters walk freely on a tile map, enter rooms,
 chat, and write on whiteboards. **Conversations are only visible to whoever is present
