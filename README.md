@@ -1,78 +1,84 @@
-# Kantor yang Lupa
+# Kantor yang Lupa · *The Office That Forgets*
 
-Kantor 2D bergaya RPG di browser: karakter berjalan bebas di peta petak, masuk ruangan,
-mengobrol, dan menulis ke papan tulis. **Obrolan hanya terlihat oleh yang hadir saat itu** —
-masuk ke ruangan yang sedang ramai, layarmu kosong; yang penting ditulis tim ke papan.
+*(product name pending — see [README.id.md](README.id.md) for Bahasa Indonesia)*
 
-Status: **M0–M2 selesai** (lokal, tanpa server). M3 (multiplayer) belum dimulai.
+A browser-based, RPG-style 2D office: characters walk freely on a tile map, enter rooms,
+chat, and write on whiteboards. **Conversations are only visible to whoever is present
+when they happen** — walk into a busy room and your screen stays empty; anything that
+matters gets written to the board by the team.
 
-| Milestone | Isi | Status |
+Status: **M0–M2 complete** (fully local, no server yet). M3 (multiplayer) not started.
+
+| Milestone | Scope | Status |
 |---|---|---|
-| M0 | Mesin klien: Tiled loader, tabrakan, y-sort, kamera, A*, ketuk-untuk-jalan, dpad, skala integer | ✅ |
-| M1 | Tileset & sprite karakter (LimeZu Modern Interiors, 16×16), peta kantor | ✅ |
-| M2 | Chat per ruangan + **mekanik lupa** (aturan saksi), papan tulis, catatan meja, bot rekan kerja | ✅ |
-| M3 | Server WS + Postgres + multiplayer | — |
-| M4 | Rasa hidup: animasi duduk/mengetik, suara ambient, penyetelan rasa | — |
+| M0 | Client engine: Tiled loader, collision, y-sort, camera, A*, tap-to-walk, touch dpad, integer scaling | ✅ |
+| M1 | Tileset & character sprites (LimeZu Modern Interiors, 16×16), office map | ✅ |
+| M2 | Per-room chat + **the forgetting mechanic** (witness rule), whiteboards, desk notes, coworker bots | ✅ |
+| M3 | WS server + Postgres + multiplayer | — |
+| M4 | Liveliness: sit/typing animation, ambient sound, feel tuning | — |
 
-## Cara jalan
+## Running
 
 ```bash
 npm install
-npm run dev          # buka http://localhost:5173
+npm run dev          # open http://localhost:5173
 ```
 
-Tanpa aset pun game jalan (fallback petak warna polos). Untuk visual penuh, pasang aset (di bawah).
+The game runs without assets (plain-color tile fallback). For full visuals, install the
+assets (below).
 
-Kontrol: WASD/panah atau **ketuk lantai/ruangan** (karakter jalan sendiri, A*). Di layar
-sentuh ada dpad. Panel kanan = chat ruangan; tombol *Papan* & *Catatan* di header panel;
-arahkan kursor ke pesan untuk **"→ papan"** (tulis ke papan tulis ruangan).
+Controls: WASD/arrows, or **tap a floor tile/room** (the character walks there via A*).
+A dpad appears on touch screens. Right panel = room chat; *Papan* (board) & *Catatan*
+(note) buttons live in the panel header; hover a message for **"→ papan"** (write it to
+the room's whiteboard).
 
-## Aset (tidak disertakan di repo)
+## Assets (not included in this repo)
 
-Grafis memakai [Modern Interiors oleh LimeZu](https://limezu.itch.io/moderninteriors) —
-**tidak ikut di repo** karena lisensinya melarang redistribusi (versi gratis juga
-non-komersial). Cara pasang:
+Graphics use [Modern Interiors by LimeZu](https://limezu.itch.io/moderninteriors) —
+**not distributed here** because its license forbids redistribution (the free version is
+also non-commercial only). Setup:
 
-1. Unduh pack gratis dari itch.io, ekstrak ke `assets/Modern_Interiors_Free_v2.2/`
-   (sehingga ada `assets/Modern_Interiors_Free_v2.2/Modern tiles_Free/`).
-2. `npm run setup:assets` — menyalin file yang dipakai runtime ke `public/assets/`.
+1. Download the free pack from itch.io and extract it to `assets/Modern_Interiors_Free_v2.2/`
+   (so that `assets/Modern_Interiors_Free_v2.2/Modern tiles_Free/` exists).
+2. `npm run setup:assets` — copies the runtime files into `public/assets/`.
 
-Folder `assets/` dan `public/assets/` sengaja di-.gitignore. Detail kebutuhan aset:
-[docs/KEBUTUHAN-ASET.md](docs/KEBUTUHAN-ASET.md).
+`assets/` and `public/assets/` are deliberately .gitignored. Full asset requirements:
+[docs/KEBUTUHAN-ASET.md](docs/KEBUTUHAN-ASET.md) (ID).
 
-## Pengujian
+## Testing
 
 ```bash
-npm i -D puppeteer-core     # sekali saja (tidak ikut devDependencies default)
-npm run dev                 # biarkan hidup di terminal lain
-node tests/m2-eval.mjs      # 23 cek e2e headless (butuh Chrome terpasang)
+npm i -D puppeteer-core     # one-time (intentionally not in default devDependencies)
+npm run dev                 # keep running in another terminal
+node tests/m2-eval.mjs      # 23 headless e2e checks (requires Chrome installed)
 ```
 
-Suite mencakup **uji inti produk**: masuk ruangan saat bot mengobrol → panel chat kosong
-(pesan lama tidak pernah sampai ke klien-mu), pesan berikutnya muncul live, keluar ruangan →
-berhenti menerima. Plus regresi mesin: tabrakan, y-sort, anti-getar kamera, dpad, skala integer.
+The suite covers **the core product test**: enter a room mid-conversation → your chat
+panel is empty (old messages never reach your client), the next message appears live,
+leave the room → you stop receiving. Plus engine regressions: collision, y-sort,
+camera jitter (idle *and* walking), dpad, integer scaling.
 
-## Struktur
+## Structure
 
 ```
 src/
-├─ core/    loop (fixed timestep), input (keyboard/tap/dpad), assets (loader gambar)
-├─ render/  tilemap (Tiled JSON → drawImage), camera, ysort, sprites (atlas karakter)
-├─ world/   collision (grid + slide), pathfind (A*), actor, zones
-├─ sim/     office (aturan saksi — jantung produk), bots (rekan kerja simulasi)
-├─ ui/      chat, board, note, dpad (DOM murni, tanpa framework)
-└─ main.ts  integrasi
-scripts/    genmap.mjs (generator peta Tiled), tilecatalog.mjs (indeks tile pack), setup-assets.mjs
-docs/       kontrak antar-modul per milestone (M0/M1/M2) + kebutuhan aset
-tests/      m2-eval.mjs (e2e headless)
+├─ core/    loop (fixed timestep), input (keyboard/tap/dpad), assets (image loader)
+├─ render/  tilemap (Tiled JSON → drawImage), camera, ysort, sprites (character atlas)
+├─ world/   collision (grid + wall-slide), pathfind (A*), actor, zones
+├─ sim/     office (witness rule — the heart of the product), bots (simulated coworkers)
+├─ ui/      chat, board, note, dpad (plain DOM, no framework)
+└─ main.ts  integration
+scripts/    genmap.mjs (Tiled map generator), tilecatalog.mjs (pack tile index), setup-assets.mjs
+docs/       per-milestone module contracts (M0/M1/M2) + asset requirements (ID)
+tests/      m2-eval.mjs (headless e2e)
 ```
 
-Keputusan teknis mengikuti rencana teknis produk: TypeScript + Canvas 2D murni (tanpa
-Phaser/React), Vite, peta dari Tiled JSON, klien-otoritatif untuk gerakan, dan
-**visibilitas pesan ditegakkan di lapisan data — UI tidak pernah menerima pesan yang
-tidak boleh tampil**.
+Key technical decisions, per the product's technical plan: pure TypeScript + Canvas 2D
+(no Phaser/React), Vite, Tiled JSON maps, client-authoritative movement, and
+**message visibility enforced at the data layer — the UI never receives a message it
+is not allowed to show**.
 
-## Lisensi
+## License
 
-Kode: [MIT](LICENSE). Aset grafis LimeZu **tidak** tercakup MIT dan tidak didistribusikan
-di repo ini — lihat catatan di file LICENSE.
+Code: [MIT](LICENSE). The LimeZu graphical assets are **not** covered by MIT and are not
+distributed in this repo — see the notice inside the LICENSE file.
