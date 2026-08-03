@@ -160,12 +160,16 @@
   cursor: pointer;
   padding: 1px 2px;
   opacity: 0;
+  /* Tersembunyi = tidak boleh bisa ditekan: tanpa ini ada strip klik tak terlihat
+     di bawah tiap pesan. Fokus keyboard (Tab) tetap bisa -> lihat :focus-within. */
+  pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
 .chat-msg:hover .chat-msg__promote,
 .chat-msg:focus-within .chat-msg__promote {
   opacity: 1;
+  pointer-events: auto;
 }
 
 .chat-msg__promote:hover {
@@ -374,9 +378,24 @@
   line-height: 1.4;
 }
 
-/* ---------- Mobile / pointer kasar: lembar bawah, jangan tutupi dpad --- */
+/* Status kecil di dalam modal saat localStorage menolak menyimpan. */
+.note-panel__status {
+  margin: 0;
+  padding: 0 12px 12px;
+  font-size: 11.5px;
+  color: #e8a06a;
+}
 
-@media (max-width: 700px), (pointer: coarse) {
+.note-panel__status:empty {
+  display: none;
+}
+
+/* ---------- Layar sempit: lembar bawah, jangan tutupi dpad --------------
+   Hanya lebar <=700px. Di atas itu panel SELALU kolom kanan 300px (desktop
+   maupun sentuh) supaya lebar panel konsisten dengan ruang canvas yang
+   disisakan main.ts. Lihat juga blok landscape-sentuh di bawah.            */
+
+@media (max-width: 700px) {
   .chat-panel {
     top: auto;
     /* dpad ada di kiri-bawah (16px + lebar 152px) -> geser panel ke kanannya. */
@@ -396,5 +415,50 @@
 
   .modal-card {
     width: min(360px, 100%);
+  }
+}
+
+/* ---------- Sentuh + landscape lebar (mis. 844x390) ---------------------
+   Lembar bawah 40dvh di sini menelan ~sepertiga area main; pakai kolom
+   kanan 300px (geometri sama dengan desktop, dpad di kiri-bawah aman).    */
+
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 701px) {
+  .chat-panel {
+    top: 0;
+    left: auto;
+    right: 0;
+    bottom: 0;
+    width: 300px;
+    height: auto;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    box-shadow: -2px 0 12px rgba(0, 0, 0, 0.35);
+  }
+
+  .chat-panel--collapsed {
+    bottom: auto;
+    height: auto;
+  }
+}
+
+/* ---------- Sentuh / tanpa hover: aksi "→ papan" harus terlihat ---------
+   Di perangkat sentuh tidak ada :hover, jadi tombol yang default-nya
+   opacity:0 tampak hilang padahal bisa ditekan. Buat selalu terlihat
+   dengan target sentuh >=32px.                                            */
+
+@media (hover: none), (pointer: coarse) {
+  .chat-msg__promote {
+    display: inline-flex;
+    align-items: center;
+    opacity: 0.6;
+    pointer-events: auto;
+    min-height: 32px;
+    min-width: 32px;
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .chat-msg__promote:active {
+    opacity: 1;
   }
 }

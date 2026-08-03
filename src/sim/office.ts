@@ -14,6 +14,12 @@
 // totalMessages() hanya mengembalikan ANGKA dan khusus untuk uji/eval.
 //
 // Semua struktur di memori: tidak ada localStorage, tidak ada jaringan, tidak ada persist.
+// Karena semuanya di memori dan bot mengobrol terus-menerus, dua sumber pertumbuhan
+// tak terbatas ditutup di sini: (1) pesan per ruangan dibatasi MAX_ROOM_MESSAGES,
+// (2) interval kehadiran yang berdempet digabung supaya tidak menumpuk jadi ribuan
+// potongan (kalau tidak, visibleMessages jadi kuadratik: pesan × interval).
+
+import { MAX_ROOM_MESSAGES } from '../config';
 
 /** Satu ucapan di sebuah ruangan pada waktu `t` (ms epoch dari jam yang disuntikkan). */
 export interface ChatMessage {
@@ -102,8 +108,15 @@ export class LocalOffice {
 
     if (a.room !== null) {
       const list = a.presence.get(a.room);
-      const open = list ? list[list.length - 1] : undefined;
-      if (open && open.leave === null) open.leave = t;
+      if (list && list.length > 0) {
+        const open = list[list.length - 1];
+        if (open.leave === null) {
+          // Interval nol-panjang ([t, t) tidak mencakup apa pun) dibuang, bukan disimpan:
+          // aktor yang cuma menyerempet ruangan tidak meninggalkan sampah interval.
+          if (open.enter === t) list.pop();
+          else open.leave = t;
+        }
+      }
     }
 
     a.room = room;
@@ -114,7 +127,16 @@ export class LocalOffice {
         list = [];
         a.presence.set(room, list);
       }
-      list.push({ enter: t, leave: null });
+      const last = list.length > 0 ? list[list.length - 1] : undefined;
+      if (last && last.leave === t) {
+        // Keluar lalu masuk lagi ke ruangan yang SAMA pada milidetik yang sama
+        // (mis. melangkah ke ambang pintu lalu balik dalam satu tick): buka lagi
+        // interval terakhir, jangan tumpuk interval baru. [e, t) ∪ [t, ∞) = [e, ∞),
+        // jadi visibilitas persis sama — yang hilang cuma penumpukannya.
+        last.leave = null;
+      } else {
+        list.push({ enter: t, leave: null });
+      }
     }
   }
 
@@ -163,9 +185,29 @@ export class LocalOffice {
     }
     list.push(msg);
     this.#messageById.set(msg.id, msg);
+    this.#trim(list);
 
     this.#emitMessage(msg);
     return { ...msg };
+  }
+
+  /**
+   * Buang pesan TERTUA sebuah ruangan sampai muat MAX_ROOM_MESSAGES.
+   *
+   * Yang dibuang cuma pesannya (dan indeks id-nya). Papan tulis TIDAK ikut hilang:
+   * BoardItem menyalin isi & penempelnya sendiri saat dipromosikan, dan peta dedup
+   * (#boardByMessage / #messageByBoardItem) sengaja TIDAK dibersihkan di sini —
+   * jadi item papan lama tetap terbaca dan tetap terhitung sebagai "sudah pernah
+   * dipromosikan". Pesan yang sudah terbuang memang tidak bisa dipromosikan lagi:
+   * promote() tidak menemukannya di #messageById dan mengembalikan null.
+   */
+  #trim(list: ChatMessage[]): void {
+    if (list.length <= MAX_ROOM_MESSAGES) return;
+    const drop = list.length - MAX_ROOM_MESSAGES;
+    for (let i = 0; i < drop; i++) {
+      this.#messageById.delete(list[i].id);
+    }
+    list.splice(0, drop);
   }
 
   /**

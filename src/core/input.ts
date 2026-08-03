@@ -132,6 +132,14 @@ export class Input {
   }
 
   private onPointerDown = (e: PointerEvent): void => {
+    // preventDefault di bawah membatalkan perpindahan fokus bawaan browser, jadi
+    // fokus bisa TERKUNCI di kolom chat: sesudah mengetik, klik canvas tidak
+    // mengembalikan kendali dan WASD terus masuk ke kotak teks (keydown di
+    // INPUT/TEXTAREA memang sengaja diabaikan). Lepas fokusnya dulu, baru cegah
+    // default — sentuh dunia = kembali bermain.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body) active.blur();
+
     if (this.activePointerId !== null) return; // hanya lacak satu pointer sekaligus
     this.activePointerId = e.pointerId;
     this.startX = e.clientX;

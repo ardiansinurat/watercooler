@@ -15,25 +15,31 @@ export function startLoop(opts: { update: (dt: number) => void; render: (alpha: 
   let last = -1; // ms; diisi pada frame pertama
 
   const frame = (now: number): void => {
-    if (last < 0) last = now;
+    // Frame BERIKUTNYA dijadwalkan lewat finally: satu exception dari update/render
+    // tidak boleh mematikan rAF selamanya (sebelumnya loop berhenti total dan
+    // layar membeku sampai reload). Error-nya tetap dilempar ke luar supaya
+    // muncul di console — yang berubah cuma: loop tetap hidup di frame berikutnya.
+    try {
+      if (last < 0) last = now;
 
-    let delta = (now - last) / 1000;
-    last = now;
+      let delta = (now - last) / 1000;
+      last = now;
 
-    // Jaga-jaga terhadap timestamp aneh / lonjakan besar.
-    if (!(delta > 0)) delta = 0;
-    if (delta > MAX_DELTA) delta = MAX_DELTA;
+      // Jaga-jaga terhadap timestamp aneh / lonjakan besar.
+      if (!(delta > 0)) delta = 0;
+      if (delta > MAX_DELTA) delta = MAX_DELTA;
 
-    acc += delta;
+      acc += delta;
 
-    while (acc >= STEP) {
-      opts.update(STEP);
-      acc -= STEP;
+      while (acc >= STEP) {
+        opts.update(STEP);
+        acc -= STEP;
+      }
+
+      opts.render(acc / STEP);
+    } finally {
+      requestAnimationFrame(frame);
     }
-
-    opts.render(acc / STEP);
-
-    requestAnimationFrame(frame);
   };
 
   requestAnimationFrame(frame);

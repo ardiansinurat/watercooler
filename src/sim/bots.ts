@@ -8,12 +8,25 @@
 // Modul ini TIDAK tahu apa-apa soal DOM/canvas — semua efek keluar lewat LocalOffice
 // (setRoom/say), jadi aturan saksi tetap ditegakkan di lapisan sim.
 
+import {
+  BOT_IDLE_MIN as IDLE_MIN,
+  BOT_IDLE_MAX as IDLE_MAX,
+  BOT_TALK_MIN as TALK_MIN,
+  BOT_TALK_MAX as TALK_MAX,
+  BOT_TALK_OPEN_MIN as TALK_OPEN_MIN,
+  BOT_TALK_OPEN_MAX as TALK_OPEN_MAX,
+  BOT_SEED_OPEN_MIN as SEED_OPEN_MIN,
+  BOT_SEED_OPEN_MAX as SEED_OPEN_MAX,
+  BOT_SEED_IDLE_MIN as SEED_IDLE_MIN,
+  BOT_SEED_IDLE_MAX as SEED_IDLE_MAX,
+  BOT_OCCUPIED_WEIGHT as OCCUPIED_WEIGHT,
+} from '../config';
 import { TILE } from '../types';
 import type { GameMap, Vec2, Zone } from '../types';
 import { Actor } from '../world/actor';
 import { isWalkableTile } from '../world/collision';
 import { findPath } from '../world/pathfind';
-import { roomAt } from '../world/zones';
+import { occupiedTile, roomAtTile } from '../world/zones';
 import type { LocalOffice } from './office';
 
 export interface BotConfig {
@@ -27,20 +40,11 @@ export interface BotConfig {
  * Tuning
  * ------------------------------------------------------------------ */
 
-const IDLE_MIN = 20; // detik diam minimal di satu ruangan
-const IDLE_MAX = 60; // detik diam maksimal
+// Kadens bot (IDLE_*, TALK_*, SEED_*, OCCUPIED_WEIGHT) sekarang tinggal di
+// src/config.ts dan di-import dengan nama lokal yang sama — nilainya tidak berubah.
 const RETRY_MIN = 2; // gagal cari jalur → coba lagi sebentar
 const RETRY_MAX = 5;
-const TALK_MIN = 3; // kadens giliran bicara (detik)
-const TALK_MAX = 8;
-const TALK_OPEN_MIN = 1.2; // jeda sebelum baris PERTAMA percakapan baru
-const TALK_OPEN_MAX = 2.8;
-const SEED_OPEN_MIN = 0.4; // seedConversation: baris pertama harus <= 2 dtk
-const SEED_OPEN_MAX = 1.2;
-const SEED_IDLE_MIN = 90; // seed = betah lama supaya obrolan bisa disaksikan
-const SEED_IDLE_MAX = 120;
 const WALK_TIMEOUT = 90; // jaring pengaman kalau jalur aneh
-const OCCUPIED_WEIGHT = 2; // ruangan berisi bot lain 2x lebih menarik
 const DEST_TILE_TRIES = 6;
 
 const ZERO: Vec2 = { x: 0, y: 0 };
@@ -382,10 +386,10 @@ export class Bots {
 
   /** IDLE_IN_ROOM → PICK_DEST → WALKING. false kalau tidak ada jalur sama sekali. */
   private startWalk(bot: BotRuntime): boolean {
-    const from: Vec2 = {
-      x: Math.floor(bot.actor.x / TILE),
-      y: Math.floor(bot.actor.y / TILE),
-    };
+    // Petak asal memakai rumus yang sama dengan deteksi ruangan & dengan tap-to-walk
+    // pemain di main.ts: kalau bot berhenti menempel dinding, floor(y/16) menunjuk
+    // petak DINDING dan A* akan mulai dari petak yang tidak bisa dilewati.
+    const from: Vec2 = occupiedTile(bot.actor.x, bot.actor.y);
 
     for (const room of this.weightedRoomOrder(bot)) {
       const tiles = this.roomTiles.get(room.key);
@@ -563,8 +567,16 @@ export class Bots {
    * Bantuan
    * ---------------------------------------------------------------- */
 
+  /**
+   * Ruangan bot dibaca dari PETAK yang ditempati, bukan dari titik kaki mentah —
+   * persis cara main.ts membaca ruangan pemain. Kalau bot berhenti menempel
+   * dinding selatan, kakinya duduk di y = baris*16+1 (satu piksel di baris dinding)
+   * sehingga uji titik akan bilang "tidak di ruangan mana pun" padahal badannya
+   * jelas di dalam. Satu rumus untuk semua aktor = tidak ada bot hantu.
+   */
   private roomKeyAt(x: number, y: number): string | null {
-    const z = roomAt(this.map, x, y);
+    const t = occupiedTile(x, y);
+    const z = roomAtTile(this.map, t.x, t.y);
     return z ? z.key : null;
   }
 

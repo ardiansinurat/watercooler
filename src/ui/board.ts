@@ -1,3 +1,49 @@
+/* ------------------------------------------------------------------
+   Koordinasi modal (dipakai bersama board.ts & note.ts).
+
+   Dulu tiap modal memasang handler Escape global sendiri tanpa saling tahu:
+   dua modal bisa terbuka bersamaan dan satu Escape menutup keduanya. Sekarang
+   ada SATU handler + tumpukan: Escape hanya menutup modal yang paling akhir
+   dibuka, dan open() menutup modal lain yang masih terbuka.
+   ------------------------------------------------------------------ */
+
+export interface ModalLike {
+  close(): void;
+}
+
+const modalStack: ModalLike[] = [];
+let escapeBound = false;
+
+function bindEscapeOnce(): void {
+  if (escapeBound) return;
+  escapeBound = true;
+  document.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    const top = modalStack.length > 0 ? modalStack[modalStack.length - 1] : null;
+    if (!top) return;
+    e.preventDefault();
+    e.stopPropagation();
+    top.close(); // close() memanggil popModal() -> tumpukan ikut rapi
+  });
+}
+
+/** Jadikan modal ini yang teratas; modal lain yang masih terbuka ditutup dulu. */
+export function pushModal(modal: ModalLike): void {
+  bindEscapeOnce();
+  for (const other of modalStack.slice()) {
+    if (other !== modal) other.close();
+  }
+  const i = modalStack.indexOf(modal);
+  if (i !== -1) modalStack.splice(i, 1);
+  modalStack.push(modal);
+}
+
+/** Lepas modal dari tumpukan; aman dipanggil walau modal sudah tidak terdaftar. */
+export function popModal(modal: ModalLike): void {
+  const i = modalStack.indexOf(modal);
+  if (i !== -1) modalStack.splice(i, 1);
+}
+
 export class BoardPanel {
   private overlay: HTMLDivElement;
   private titleEl: HTMLHeadingElement;
@@ -54,10 +100,6 @@ export class BoardPanel {
     this.titleEl = titleEl;
     this.listEl = listEl;
     this.emptyEl = emptyEl;
-
-    document.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.isOpen()) this.close();
-    });
   }
 
   open(roomName: string, items: { id: number; body: string; byName: string }[]): void {
@@ -93,9 +135,11 @@ export class BoardPanel {
 
     this.open_ = true;
     this.overlay.classList.add('is-open');
+    pushModal(this); // menutup modal lain yang terbuka + jadi target Escape
   }
 
   close(): void {
+    popModal(this);
     this.open_ = false;
     this.overlay.classList.remove('is-open');
   }

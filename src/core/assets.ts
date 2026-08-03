@@ -56,7 +56,11 @@ function loadImage(path: string): Promise<HTMLImageElement> {
  * dipakai langsung sebagai kunci `Tileset.image` untuk setTileImages().
  * Path kosong/duplikat diabaikan (dimuat sekali).
  *
- * Reject kalau ADA yang gagal, dengan pesan yang menyebut path yang gagal.
+ * TIDAK PERNAH reject. Satu tileset yang hilang dulu menggagalkan SELURUH boot —
+ * layar hitam total gara-gara satu berkas. Sekarang yang gagal cuma dilewati:
+ * hasilnya berisi gambar yang berhasil saja, tiap kegagalan dicatat lewat
+ * console.warn (menyebut path-nya), dan pemanggil tinggal memeriksa kunci mana
+ * yang ada. Lebih baik kantor tanpa satu tekstur daripada tidak ada kantor.
  */
 export async function loadImages(paths: string[]): Promise<Record<string, HTMLImageElement>> {
   const out: Record<string, HTMLImageElement> = {};
@@ -73,19 +77,10 @@ export async function loadImages(paths: string[]): Promise<Record<string, HTMLIm
 
   const results = await Promise.allSettled(wanted.map((p) => loadImage(p)));
 
-  const failed: string[] = [];
   for (let i = 0; i < results.length; i++) {
     const r = results[i];
     if (r.status === 'fulfilled') out[wanted[i]] = r.value;
-    else failed.push(wanted[i]);
-  }
-
-  if (failed.length > 0) {
-    throw new Error(
-      failed.length === 1
-        ? `Gagal memuat gambar "${failed[0]}".`
-        : `Gagal memuat ${failed.length} gambar: ${failed.map((p) => `"${p}"`).join(', ')}.`
-    );
+    else console.warn(`[assets] Gagal memuat gambar "${wanted[i]}" — dilewati.`, r.reason);
   }
 
   return out;

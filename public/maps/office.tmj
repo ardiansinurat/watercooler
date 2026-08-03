@@ -6208,6 +6208,206 @@
               "value": "Spawn"
             }
           ]
+        },
+        {
+          "id": 6,
+          "name": "Meja Rapat 1",
+          "x": 64,
+          "y": 80,
+          "width": 32,
+          "height": 16,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "desk"
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "value": "desk-rapat-1"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "Meja Rapat 1"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "name": "Meja Rapat 2",
+          "x": 144,
+          "y": 80,
+          "width": 32,
+          "height": 16,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "desk"
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "value": "desk-rapat-2"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "Meja Rapat 2"
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "name": "Meja Fokus 1",
+          "x": 448,
+          "y": 80,
+          "width": 32,
+          "height": 16,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "desk"
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "value": "desk-fokus-1"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "Meja Fokus 1"
+            }
+          ]
+        },
+        {
+          "id": 9,
+          "name": "Meja Fokus 2",
+          "x": 528,
+          "y": 80,
+          "width": 32,
+          "height": 16,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "desk"
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "value": "desk-fokus-2"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "Meja Fokus 2"
+            }
+          ]
+        },
+        {
+          "id": 10,
+          "name": "Meja Pantry",
+          "x": 80,
+          "y": 368,
+          "width": 64,
+          "height": 16,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "desk"
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "value": "desk-pantry"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "Meja Pantry"
+            }
+          ]
+        },
+        {
+          "id": 11,
+          "name": "Meja Lobi",
+          "x": 288,
+          "y": 208,
+          "width": 48,
+          "height": 16,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "desk"
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "value": "desk-lobi"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "Meja Lobi"
+            }
+          ]
+        },
+        {
+          "id": 12,
+          "name": "Papan Tulis Rapat",
+          "x": 112,
+          "y": 32,
+          "width": 32,
+          "height": 16,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "board"
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "value": "board-rapat"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "Papan Tulis Rapat"
+            }
+          ]
+        },
+        {
+          "id": 13,
+          "name": "Mesin Kopi Pantry",
+          "x": 96,
+          "y": 368,
+          "width": 16,
+          "height": 16,
+          "properties": [
+            {
+              "name": "kind",
+              "type": "string",
+              "value": "coffee"
+            },
+            {
+              "name": "key",
+              "type": "string",
+              "value": "coffee-pantry"
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "value": "Mesin Kopi Pantry"
+            }
+          ]
         }
       ]
     }
@@ -6237,5 +6437,5 @@
     }
   ],
   "nextlayerid": 7,
-  "nextobjectid": 6
+  "nextobjectid": 14
 }

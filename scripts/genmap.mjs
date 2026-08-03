@@ -118,13 +118,18 @@ for (const r of roomDefs) {
 }
 
 const furnitureRects = [
-  { x1: 4, y1: 5, x2: 5, y2: 5 }, // rapat desk 1
-  { x1: 9, y1: 5, x2: 10, y2: 5 }, // rapat desk 2
-  { x1: 28, y1: 5, x2: 29, y2: 5 }, // fokus desk 1
-  { x1: 33, y1: 5, x2: 34, y2: 5 }, // fokus desk 2
-  { x1: 5, y1: 23, x2: 8, y2: 23 }, // pantry meja panjang 4x1
-  { x1: 18, y1: 13, x2: 20, y2: 13 }, // lobi meja bebas 3x1
+  { x1: 4, y1: 5, x2: 5, y2: 5, deskKey: 'desk-rapat-1', deskName: 'Meja Rapat 1' }, // rapat desk 1
+  { x1: 9, y1: 5, x2: 10, y2: 5, deskKey: 'desk-rapat-2', deskName: 'Meja Rapat 2' }, // rapat desk 2
+  { x1: 28, y1: 5, x2: 29, y2: 5, deskKey: 'desk-fokus-1', deskName: 'Meja Fokus 1' }, // fokus desk 1
+  { x1: 33, y1: 5, x2: 34, y2: 5, deskKey: 'desk-fokus-2', deskName: 'Meja Fokus 2' }, // fokus desk 2
+  { x1: 5, y1: 23, x2: 8, y2: 23, deskKey: 'desk-pantry', deskName: 'Meja Pantry' }, // pantry meja panjang 4x1
+  { x1: 18, y1: 13, x2: 20, y2: 13, deskKey: 'desk-lobi', deskName: 'Meja Lobi' }, // lobi meja bebas 3x1
 ];
+
+// Dipakai juga oleh zona 'board'/'coffee' (persiapan M4, lihat zoneDefs) DAN oleh penempatan
+// furnitur visual di bagian 2 — dihoist ke sini supaya satu sumber kebenaran (bukan duplikat).
+const BOARD_TX = 7; // tengah rapat (x1=2..x2=13)
+const COFFEE_TX = 6; // salah satu sel meja pantry (rentang 5..8)
 
 const collision = new Array(SIZE).fill(0);
 
@@ -162,14 +167,53 @@ for (const f of furnitureRects) {
   }
 }
 
-// Zona (objectgroup 'zones') — SAMA PERSIS dengan v1.
-const zoneDefs = [
+// Zona (objectgroup 'zones') — 5 zona LAMA (4 room + spawn) SAMA PERSIS dengan v1 (byte-identik,
+// diverifikasi di ATURAN EMAS di bawah). Sisanya adalah zona TAMBAHAN persiapan M4 (rencana
+// teknis §7: kind desk/board/coffee) — ditambahkan setelahnya, TIDAK menyentuh 5 zona lama.
+const OLD_ZONE_DEFS = [
   { kind: 'room', key: 'rapat', name: 'Ruang Rapat', tx: 3, ty: 3, tw: 10, th: 8 },
   { kind: 'room', key: 'fokus', name: 'Ruang Fokus', tx: 27, ty: 3, tw: 10, th: 8 },
   { kind: 'room', key: 'pantry', name: 'Pantry', tx: 3, ty: 19, tw: 10, th: 8 },
   { kind: 'room', key: 'lobi', name: 'Lobi', tx: 15, ty: 12, tw: 10, th: 6 },
   { kind: 'spawn', key: 'spawn', name: 'Spawn', tx: 19, ty: 16, tw: 1, th: 1 },
 ];
+
+// Desk: rect = petak furnitur masing-masing (furnitureRects di bagian 1, urutan sama).
+const deskZoneDefs = furnitureRects.map((f) => ({
+  kind: 'desk',
+  key: f.deskKey,
+  name: f.deskName,
+  tx: f.x1,
+  ty: f.y1,
+  tw: f.x2 - f.x1 + 1,
+  th: f.y2 - f.y1 + 1,
+}));
+
+// Board: 2 petak papan tulis di dinding utara interior rapat (baris "below"/dinding, ty=2 —
+// sama seperti footprint furnitur lain memakai baris collision, bukan baris "above" dekoratif).
+const boardZoneDef = {
+  kind: 'board',
+  key: 'board-rapat',
+  name: 'Papan Tulis Rapat',
+  tx: BOARD_TX,
+  ty: 2,
+  tw: INTERIORS.board.w,
+  th: 1,
+};
+
+// Coffee: petak mesin kopi di atas meja pantry (baris "below", ty=23).
+const coffeeZoneDef = {
+  kind: 'coffee',
+  key: 'coffee-pantry',
+  name: 'Mesin Kopi Pantry',
+  tx: COFFEE_TX,
+  ty: 23,
+  tw: 1,
+  th: 1,
+};
+
+const NEW_ZONE_DEFS = [...deskZoneDefs, boardZoneDef, coffeeZoneDef];
+const zoneDefs = [...OLD_ZONE_DEFS, ...NEW_ZONE_DEFS];
 const spawnZone = zoneDefs.find((z) => z.kind === 'spawn');
 
 // --- Validasi keterjangkauan (BFS dari spawn) — sama seperti v1. ---
@@ -340,12 +384,12 @@ placeFurnitureObject(INTERIORS.deskRow3, 18, 13);
 
 // Mesin kopi DI ATAS meja pantry: kedua baris coffee masuk furniture_above (bukan below) —
 // coffee.below di sel meja itu sendiri (tampak berdiri di atas meja), coffee.above di sel atasnya.
-const COFFEE_TX = 6; // salah satu sel meja pantry (rentang 5..8)
+// (COFFEE_TX dihoist ke bagian 1, dipakai juga oleh zona 'coffee-pantry'.)
 furnAboveGid[idx(COFFEE_TX, 23)] = gidIN(INTERIORS.coffee.below[0]);
 furnAboveGid[idx(COFFEE_TX, 22)] = gidIN(INTERIORS.coffee.above[0]);
 
 // Papan tulis (2x2) di dinding UTARA interior rapat (tempel di wall row ty=2, meluas ke ty=1).
-const BOARD_TX = 7; // tengah rapat (x1=2..x2=13)
+// (BOARD_TX dihoist ke bagian 1, dipakai juga oleh zona 'board-rapat'.)
 for (let i = 0; i < INTERIORS.board.w; i++) {
   furnAboveGid[idx(BOARD_TX + i, 2)] = gidIN(INTERIORS.board.below[i]); // sel dinding
   furnAboveGid[idx(BOARD_TX + i, 1)] = gidIN(INTERIORS.board.above[i]); // sel di atas dinding
@@ -521,16 +565,58 @@ if (!oldZonesLayer || !Array.isArray(oldZonesLayer.objects)) {
   throw new Error('ATURAN EMAS: office.tmj lama tidak punya objectgroup "zones" yang valid. Dibatalkan.');
 }
 
+// 5a. Layer "collision" tetap byte-identik dengan v1 — TIDAK BOLEH berubah sama sekali.
 if (!deepEqual(collision, oldCollisionLayer.data)) {
   throw new Error(
     'ATURAN EMAS GAGAL: layer "collision" baru TIDAK identik (byte-identik) dengan office.tmj LAMA. Geometri berubah — file TIDAK ditulis.'
   );
 }
-if (!deepEqual(zoneObjects, oldZonesLayer.objects)) {
+
+// 5b. 5 zona LAMA (4 room + spawn) tetap identik persis dengan office.tmj LAMA. Zona baru
+// (desk/board/coffee, persiapan M4) TIDAK ikut dibandingkan di sini — memang belum ada di file lama.
+function zoneKind(zoneObj) {
+  const p = zoneObj.properties.find((pr) => pr.name === 'kind');
+  return p ? p.value : undefined;
+}
+function zoneKey(zoneObj) {
+  const p = zoneObj.properties.find((pr) => pr.name === 'key');
+  return p ? p.value : undefined;
+}
+const OLD_KINDS = new Set(['room', 'spawn']);
+const oldZoneObjectsInNewMap = zoneObjects.filter((z) => OLD_KINDS.has(zoneKind(z)));
+const addedZoneObjects = zoneObjects.filter((z) => !OLD_KINDS.has(zoneKind(z)));
+// office.tmj LAMA bisa jadi sudah punya zona tambahan juga (mis. dari jalan genmap sebelumnya) —
+// ambil HANYA subset kind lama darinya supaya assert ini tetap idempoten lintas beberapa kali jalan.
+const oldOldZoneObjects = oldZonesLayer.objects.filter((z) => OLD_KINDS.has(zoneKind(z)));
+
+if (!deepEqual(oldZoneObjectsInNewMap, oldOldZoneObjects)) {
   throw new Error(
-    'ATURAN EMAS GAGAL: objectgroup "zones" baru TIDAK identik dengan office.tmj LAMA. Geometri berubah — file TIDAK ditulis.'
+    'ATURAN EMAS GAGAL: 5 zona LAMA (4 room + spawn) TIDAK identik persis dengan office.tmj LAMA. File TIDAK ditulis.'
   );
 }
+
+// 5c. Zona TAMBAHAN hanya boleh kind desk/board/coffee, dan TIDAK boleh tumpang tindih zona spawn.
+const ALLOWED_NEW_KINDS = new Set(['desk', 'board', 'coffee']);
+function rectsOverlap(a, b) {
+  return a.tx < b.tx + b.tw && a.tx + a.tw > b.tx && a.ty < b.ty + b.th && a.ty + a.th > b.ty;
+}
+for (const z of addedZoneObjects) {
+  const kind = zoneKind(z);
+  const key = zoneKey(z);
+  if (!ALLOWED_NEW_KINDS.has(kind)) {
+    throw new Error(
+      `ATURAN EMAS GAGAL: zona tambahan "${key}" punya kind "${kind}" — hanya desk/board/coffee yang diizinkan. File TIDAK ditulis.`
+    );
+  }
+  const rect = { tx: z.x / TILE, ty: z.y / TILE, tw: z.width / TILE, th: z.height / TILE };
+  if (rectsOverlap(rect, spawnZone)) {
+    throw new Error(
+      `ATURAN EMAS GAGAL: zona tambahan "${key}" tumpang tindih dengan zona spawn. File TIDAK ditulis.`
+    );
+  }
+}
+
+// 5d. Total blocked tetap 265, lama maupun baru (collision tidak berubah — cek silang saja).
 const oldBlockedCount = oldCollisionLayer.data.filter((g) => g !== 0).length;
 if (oldBlockedCount !== 265 || blockedCount !== 265) {
   throw new Error(
@@ -539,7 +625,10 @@ if (oldBlockedCount !== 265 || blockedCount !== 265) {
 }
 
 console.log('ATURAN EMAS: layer "collision" byte-identik dengan v1 (LULUS).');
-console.log('ATURAN EMAS: objectgroup "zones" identik dengan v1 (LULUS).');
+console.log(`ATURAN EMAS: 5 zona LAMA (4 room + spawn) identik dengan v1 (LULUS).`);
+console.log(
+  `ATURAN EMAS: ${addedZoneObjects.length} zona TAMBAHAN (desk/board/coffee) valid, tidak tumpang tindih spawn (LULUS).`
+);
 console.log(`ATURAN EMAS: total collision blocked = ${blockedCount} (LULUS, target 265).`);
 
 /* ------------------------------------------------------------------ *

@@ -2,14 +2,11 @@
 // Kamera pengikut: smoothing eksponensial (frame-rate-independent), clamp ke tepi peta,
 // pemusatan bila peta lebih kecil dari viewport, dan pembulatan koordinat gambar (anti getar).
 
+// Konstanta rasa (FOLLOW_K, SNAP_EPS) tinggal di src/config.ts — lihat berkas itu
+// untuk artinya; nilainya tidak berubah, hanya pindah tempat.
+import { FOLLOW_K, SNAP_EPS } from '../config';
 import { BASE_W, BASE_H, TILE } from '../types';
 import type { GameMap, Vec2 } from '../types';
-
-/** Kekuatan smoothing (per detik). Makin besar = makin cepat menempel ke target. */
-const FOLLOW_K = 8;
-
-/** Di bawah jarak ini kamera dianggap sudah sampai — hentikan sisa gerak float. */
-const SNAP_EPS = 0.05;
 
 /** Clamp nilai ke [lo, hi]; kalau hi < lo (peta lebih kecil dari layar) -> tengahkan. */
 function clampAxis(v: number, mapPx: number, viewPx: number): number {

@@ -1,3 +1,6 @@
+// Kecepatan animasi (IDLE_FPS, RUN_FPS) tinggal di src/config.ts — nilainya sama,
+// hanya dipusatkan supaya penyetelan rasa ada di satu tempat.
+import { IDLE_FPS, RUN_FPS } from '../config';
 import type { Dir } from '../types';
 
 /**
@@ -35,11 +38,6 @@ const FRAMES_PER_DIR = 6;
  * sehingga nilainya 0.
  */
 const FOOT_OFFSET = 0;
-
-/** LimeZu idle memang pelan: 6 frame @ 4 fps = satu siklus napas 1,5 detik. */
-const IDLE_FPS = 4;
-/** Lari: 6 frame @ 10 fps = satu siklus langkah 0,6 detik. */
-const RUN_FPS = 10;
 
 /** Indeks kelompok arah di dalam baris tunggal sheet. */
 const DIR_INDEX: Record<Dir, number> = {

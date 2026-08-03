@@ -9,12 +9,16 @@ export interface ChatCallbacks {
 }
 
 const NEAR_BOTTOM_PX = 40;
+/** Cap DOM: hanya 200 <li> terakhir yang disimpan; kelebihan dibuang dari yang tertua. */
+const MAX_MESSAGE_NODES = 200;
 
 export class ChatPanel {
   private root: HTMLDivElement;
   private roomNameEl: HTMLSpanElement;
   private occupantsEl: HTMLSpanElement;
   private toggleBtn: HTMLButtonElement;
+  /** Kontainer yang BENAR-BENAR menggulir (overflow-y:auto di panels.css). */
+  private bodyEl: HTMLDivElement;
   private messagesEl: HTMLUListElement;
   private inputEl: HTMLInputElement;
   private sendBtn: HTMLButtonElement;
@@ -113,6 +117,7 @@ export class ChatPanel {
     this.roomNameEl = roomNameEl;
     this.occupantsEl = occupantsEl;
     this.toggleBtn = toggleBtn;
+    this.bodyEl = body;
     this.messagesEl = messagesEl;
     this.inputEl = inputEl;
     this.sendBtn = sendBtn;
@@ -121,19 +126,32 @@ export class ChatPanel {
     this.applyRoom(null, []);
   }
 
+  /** Pergantian ruangan sungguhan: header + input + daftar pesan semuanya di-reset. */
   setRoom(room: { key: string; name: string } | null, occupantNames: string[]): void {
     this.applyRoom(room, occupantNames);
+  }
+
+  /**
+   * HANYA memperbarui teks penghuni di header — daftar pesan TIDAK disentuh.
+   * Dipakai penyegaran berkala main.ts supaya orang keluar-masuk ruangan tidak
+   * menghapus riwayat yang sedang dibaca pemain.
+   */
+  setOccupants(names: string[]): void {
+    this.renderOccupants(names);
   }
 
   setMessages(msgs: ChatMsgView[]): void {
     this.messagesEl.textContent = '';
     for (const m of msgs) this.messagesEl.appendChild(this.renderMessage(m));
-    this.scrollToBottom();
+    this.trimMessages();
+    this.scrollToBottom(); // ganti isi = selalu lompat ke bawah
   }
 
   append(msg: ChatMsgView): void {
+    // Diukur SEBELUM DOM berubah: kalau pemain sedang membaca ke atas, jangan diseret.
     const wasNear = this.isNearBottom();
     this.messagesEl.appendChild(this.renderMessage(msg));
+    this.trimMessages();
     if (wasNear) this.scrollToBottom();
   }
 
@@ -150,16 +168,21 @@ export class ChatPanel {
       this.inRoom = false;
       this.roomNameEl.textContent = 'Bukan di ruangan — masuk ruangan untuk mengobrol';
       this.roomNameEl.classList.add('chat-panel__room-name--empty');
-      this.occupantsEl.textContent = '';
     } else {
       this.inRoom = true;
       this.roomNameEl.textContent = room.name;
       this.roomNameEl.classList.remove('chat-panel__room-name--empty');
-      this.occupantsEl.textContent = occupantNames.length > 0 ? `Di sini: ${occupantNames.join(', ')}` : '';
     }
+    this.renderOccupants(occupantNames);
 
     this.inputEl.disabled = !this.inRoom;
     this.sendBtn.disabled = !this.inRoom;
+  }
+
+  private renderOccupants(names: string[]): void {
+    // Di luar ruangan tidak ada "di sini" — teks penghuni selalu kosong.
+    this.occupantsEl.textContent =
+      this.inRoom && names.length > 0 ? `Di sini: ${names.join(', ')}` : '';
   }
 
   private renderMessage(msg: ChatMsgView): HTMLLIElement {
@@ -192,13 +215,24 @@ export class ChatPanel {
     return li;
   }
 
+  /** Buang <li> tertua sampai jumlah node kembali di bawah cap. */
+  private trimMessages(): void {
+    while (this.messagesEl.childElementCount > MAX_MESSAGE_NODES) {
+      const oldest = this.messagesEl.firstElementChild;
+      if (oldest === null) break;
+      this.messagesEl.removeChild(oldest);
+    }
+  }
+
+  // Yang menggulir adalah .chat-panel__body (overflow-y:auto), BUKAN <ul> di dalamnya:
+  // <ul> tidak punya overflow sendiri sehingga scrollHeight === clientHeight di sana.
   private isNearBottom(): boolean {
-    const el = this.messagesEl;
+    const el = this.bodyEl;
     return el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
   }
 
   private scrollToBottom(): void {
-    this.messagesEl.scrollTop = this.messagesEl.scrollHeight;
+    this.bodyEl.scrollTop = this.bodyEl.scrollHeight;
   }
 
   private toggleCollapsed(): void {
@@ -206,5 +240,7 @@ export class ChatPanel {
     this.root.classList.toggle('chat-panel--collapsed', this.collapsed);
     this.toggleBtn.textContent = this.collapsed ? '▸' : '▾'; // ▸ : ▾
     this.toggleBtn.setAttribute('aria-label', this.collapsed ? 'Buka panel' : 'Tutup panel');
+    // Saat dilipat, badan display:none -> posisi gulir hilang; buka lagi = kembali ke bawah.
+    if (!this.collapsed) this.scrollToBottom();
   }
 }

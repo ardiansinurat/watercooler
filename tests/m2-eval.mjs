@@ -82,8 +82,10 @@ try {
   check('seed: bot mengobrol di fokus (total >= 2)', info && info.total >= 2, JSON.stringify(info));
   check('pra-masuk: visibleMessages(you,fokus) = 0', info && info.visible === 0, `visible=${info && info.visible}`);
 
-  // Jalan ke Ruang Fokus: interior (27..36, 3..10). CATATAN: panel chat menutupi
-  // sx>~410, jadi semua tap harus di sx<400 — rute 2 hop via (28,14) lalu (28,8).
+  // Jalan ke Ruang Fokus: interior (27..36, 3..10), rute 2 hop via (28,14) lalu (28,8).
+  // preTotal = pesan yang terjadi SEBELUM kita mulai masuk — semua itu wajib tersembunyi.
+  // (Pesan yang diucapkan bot SETELAH kita melewati batas ruangan sah disaksikan — bukan bocor.)
+  const preTotal = (await simInfo(page, 'fokus')).total;
   await tapWorld(page, 28 * 16 + 8, 14 * 16 + 12);
   await waitStill(page);
   await tapWorld(page, 28 * 16 + 8, 8 * 16 + 12);
@@ -91,8 +93,9 @@ try {
   check('masuk fokus: overlay "Ruang Fokus"', (await overlayText(page)) === 'Ruang Fokus', await overlayText(page));
   info = await simInfo(page, 'fokus');
   const panelN = await panelMsgCount(page);
-  check('MOMEN PENENTU: panel chat KOSONG saat masuk (DOM=0)', panelN === 0, `panel=${panelN}`);
-  check('MOMEN PENENTU: visible=0 padahal total>0', info && info.visible === 0 && info.total > 0, JSON.stringify(info));
+  const hiddenN = info.total - info.visible;
+  check('MOMEN PENENTU: semua pesan pra-masuk tersembunyi', hiddenN >= preTotal && preTotal >= 2, `hidden=${hiddenN} >= preTotal=${preTotal}`);
+  check('MOMEN PENENTU: UI = lapisan data (panel == visible)', panelN === info.visible, `panel=${panelN} visible=${info.visible}`);
   await shot(page, 'm2-momen-penentu');
 
   // Pesan bot BERIKUTNYA muncul live
@@ -178,6 +181,75 @@ try {
   });
   check('catatan meja: bertahan setelah reload', noteOpened && typed && notePersist.includes('beli kopi'), `"${notePersist}"`);
 
+  // ===== WAVE PRA-M4: regresi bug yang diperbaiki (3 Agu) =====
+  // (halaman baru saja di-reload; pemain di spawn, lobi)
+  const zoneCount = await page.evaluate(() => window.__kyl.map.zones.length);
+  check('zona interaksi M4: 13 zona (6 desk + board + coffee + 5 lama)', zoneCount === 13, `${zoneCount} zona`);
+
+  // [P1 gutter] panel tidak lagi menutupi canvas
+  const gut = await page.evaluate(() => {
+    const r = document.getElementById('game').getBoundingClientRect();
+    return { right: r.right, iw: window.innerWidth };
+  });
+  check('gutter: canvas bebas dari panel 300px', gut.right <= gut.iw - 300 + 2, `canvas.right=${gut.right} vs ${gut.iw - 300}`);
+
+  // [P0 auto-scroll] kirim 20 pesan -> daftar scrollable & menempel bawah
+  for (let i = 0; i < 20; i++) {
+    await page.evaluate(() => document.querySelector('.chat-panel__form input').focus());
+    await page.keyboard.type(`pesan uji nomor ${i + 1}`);
+    await page.keyboard.press('Enter');
+    await sleep(150);
+  }
+  const scr = await page.evaluate(() => {
+    const b = document.querySelector('.chat-panel__body');
+    return { sh: b.scrollHeight, ch: b.clientHeight, gap: b.scrollHeight - b.scrollTop - b.clientHeight };
+  });
+  check('auto-scroll: daftar scrollable & menempel bawah (<40px)', scr.sh > scr.ch && scr.gap < 40, JSON.stringify(scr));
+
+  // [P1 fokus] setelah kirim chat, klik canvas memulihkan WASD
+  const kb0 = await kyl(page);
+  await tapBase(page, 120, 135); // klik canvas (bukan jalan jauh; tap = jalan, tapi yang diuji keyboard sesudahnya)
+  await waitStill(page);
+  const kb1 = await kyl(page);
+  await page.keyboard.down('KeyD');
+  await sleep(600);
+  await page.keyboard.up('KeyD');
+  const kb2 = await kyl(page);
+  check('fokus pulih: WASD jalan setelah kirim chat + klik canvas', kb2.ax > kb1.ax, `x ${kb1.ax} -> ${kb2.ax} (awal ${kb0.ax})`);
+  await waitStill(page);
+
+  // [P1 modal] gerak diblokir saat modal papan terbuka; Escape menutup
+  const opened = await page.evaluate(() => {
+    const btns = [...document.querySelectorAll('.chat-panel button')];
+    const b = btns.find((x) => (x.textContent || '').toLowerCase().includes('papan'));
+    if (!b) return false;
+    b.click();
+    return true;
+  });
+  await sleep(400);
+  const modalShown = await page.evaluate(() => !!document.querySelector('.board-panel') && getComputedStyle(document.querySelector('.board-panel')).display !== 'none');
+  const mv0 = await kyl(page);
+  await page.keyboard.down('KeyW');
+  await sleep(500);
+  await page.keyboard.up('KeyW');
+  const mv1 = await kyl(page);
+  await page.keyboard.press('Escape');
+  await sleep(300);
+  const modalGone = await page.evaluate(() => { const el = document.querySelector('.board-panel'); return !el || getComputedStyle(el).display === 'none'; });
+  check('modal papan: terbuka, blokir gerak, Escape menutup', opened && modalShown && mv0.ay === mv1.ay && modalGone, `open=${modalShown} dy=${mv1.ay - mv0.ay} closed=${modalGone}`);
+
+  // [P0 dinding selatan] masuk rapat, tempel dinding selatan -> TETAP dianggap di ruangan
+  await tapWorld(page, 7 * 16 + 8, 13 * 16 + 12);
+  await waitStill(page);
+  await tapWorld(page, 4 * 16 + 8, 10 * 16 + 12);
+  await waitStill(page, 15000);
+  check('nav: masuk Ruang Rapat kolom 4', (await overlayText(page)) === 'Ruang Rapat', await overlayText(page));
+  await page.keyboard.down('ArrowDown');
+  await sleep(1500);
+  await page.keyboard.up('ArrowDown');
+  const wall = await page.evaluate(() => ({ room: window.__kyl.sim.roomOf('you'), y: window.__kyl.actor.y, ov: (document.getElementById('room-overlay') || {}).textContent }));
+  check('P0 dinding selatan: menempel dinding tetap DI DALAM rapat', wall.room === 'rapat' && wall.ov === 'Ruang Rapat', JSON.stringify(wall));
+
   // ===== REGRESI M1: getar jalan + diam =====
   // Target (28,16): sx aman dari panel; cek anti-vakum: pemain HARUS benar-benar sampai.
   await tapWorld(page, 28 * 16 + 8, 16 * 16 + 12);
@@ -186,7 +258,7 @@ try {
   for (let i = 0; i < 35; i++) { const kk = await kyl(page); sx.push(kk.sx); await sleep(40); }
   let negD = 0;
   for (let i = 1; i < sx.length; i++) if (sx[i] - sx[i - 1] < 0) negD++;
-  const arrived = await waitStill(page);
+  const arrived = await waitStill(page, 18000);
   check('regresi: jalan mulus (nol mundur) + benar-benar sampai', negD === 0 && arrived && arrived.ax === 28 * 16 + 8, `neg=${negD} pos akhir (${arrived && arrived.ax},${arrived && arrived.ay})`);
   await waitStill(page);
   const still = [];

@@ -1,5 +1,6 @@
 html,
 body {
+  box-sizing: border-box; /* padding-right gutter panel harus MENGURANGI area konten */
   width: 100%;
   height: 100%;
   margin: 0;
@@ -38,6 +39,8 @@ body {
   position: absolute;
   top: 8px;
   right: 12px;
+  /* Di atas panel chat (z-index 10) supaya nama ruangan tidak pernah tertimbun. */
+  z-index: 40;
   padding: 4px 10px;
   background: rgba(26, 23, 33, 0.6);
   border-radius: 4px;
@@ -70,4 +73,21 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+/*
+ * Desktop: panel chat kanan selebar 300px selalu tampil (lihat panels.css).
+ * Beri body padding sebesar itu supaya canvas terpusat di SISA layar, bukan di
+ * belakang panel. main.ts memakai pengurangan yang sama saat menghitung skala
+ * integer (PANEL_W / PANEL_BREAKPOINT) — dua angka ini harus tetap sinkron.
+ */
+@media (min-width: 701px) {
+  body {
+    padding-right: 300px;
+  }
+
+  /* Nama ruangan digeser ke kiri panel supaya tidak tersembunyi di baliknya. */
+  #room-overlay {
+    right: 312px;
+  }
 }

@@ -6,6 +6,7 @@ import './style.css';
 
 import { TILE, BASE_W, BASE_H } from './types';
 import type { GameMap, RenderItem, Vec2 } from './types';
+import { SPEAK_WINDOW_MS, SHADOW_RX, SHADOW_RY, SHADOW_ALPHA } from './config';
 
 import { loadMap, drawTileLayer, furnitureRenderItems, setTileImages } from './render/tilemap';
 import { Camera } from './render/camera';
@@ -19,7 +20,7 @@ import { loadImages } from './core/assets';
 import { Actor } from './world/actor';
 import { isWalkableTile } from './world/collision';
 import { findPath } from './world/pathfind';
-import { roomAt } from './world/zones';
+import { occupiedTile, roomAtTile } from './world/zones';
 
 import { LocalOffice } from './sim/office';
 import type { ChatMessage } from './sim/office';
@@ -78,8 +79,7 @@ const BOT_SPAWN_TILES: Vec2[] = [
 const SEED_ROOM = 'fokus';
 const SEED_BOTS: [string, string] = ['alex', 'amelia'];
 
-/** Indikator bicara: gelembung 8×6 + 3 titik, tampil selama ini setelah say(). */
-const SPEAK_WINDOW_MS = 3000;
+/** Indikator bicara: gelembung 8×6 + 3 titik (lamanya dari config.SPEAK_WINDOW_MS). */
 const BUBBLE_W = 8;
 const BUBBLE_H = 6;
 /** Titik BAWAH gelembung relatif kaki (kepala sprite berakhir di -32 → sisa 2px celah). */
@@ -97,10 +97,10 @@ const PLAYER_H = 16;
 const PLAYER_FILL = '#e8e4d8';
 const PLAYER_OUTLINE = '#2b2733';
 
-/** Bayangan ellipse tipis di kaki (digambar sebelum badan). */
-const SHADOW_RX = 6;
-const SHADOW_RY = 2.5;
-const SHADOW_ALPHA = 0.28;
+/** Lebar panel chat kanan di desktop (harus cocok dengan .chat-panel di panels.css). */
+const PANEL_W = 300;
+/** Di bawah/sama dengan lebar ini panel jadi lembar bawah, bukan kolom kanan. */
+const PANEL_BREAKPOINT = 700;
 
 const TEXT_COLOR = '#c9c2d8';
 const ERROR_COLOR = '#ff8a8a';
@@ -132,7 +132,11 @@ const chatRoot = el<HTMLElement>('chat-root');
  * Dipanggil sekali di awal dan setiap kali window di-resize.
  */
 function fitCanvas(): void {
-  const vw = window.innerWidth;
+  // Panel chat kanan (300px) menutupi layar di desktop — kalau tidak dikurangi,
+  // skala integer dihitung dari lebar yang tidak pernah benar-benar terlihat dan
+  // sisi kanan peta tertimbun panel. Di ponsel panel jadi lembar bawah → tidak dikurangi.
+  const vw =
+    window.innerWidth > PANEL_BREAKPOINT ? window.innerWidth - PANEL_W : window.innerWidth;
   const vh = window.innerHeight;
   const scale = Math.max(1, Math.floor(Math.min(vw / BASE_W, vh / BASE_H)));
   canvas.width = BASE_W;
@@ -205,16 +209,6 @@ function showStatus(lines: string[], color: string): void {
 /* ------------------------------------------------------------------ *
  * Bantuan dunia
  * ------------------------------------------------------------------ */
-
-/**
- * Petak yang DITEMPATI pemain.
- * X: floor biasa. Y: baris terbawah kotak tabrak (y-7..y-1, tepi bawah eksklusif) —
- * saat aktor menempel dinding dari atas, kakinya berhenti di y = row*16+1 sehingga
- * floor(y/16) akan menunjuk petak DINDING; rumus ini menunjuk petak yang benar.
- */
-function playerTile(a: Actor): Vec2 {
-  return { x: Math.floor(a.x / TILE), y: Math.ceil((a.y - 1) / TILE) - 1 };
-}
 
 /**
  * Indikator "sedang bicara": gelembung putih kecil + 3 titik di atas kepala.
@@ -343,16 +337,16 @@ async function boot(): Promise<void> {
     return;
   }
 
+  // loadImages TIDAK PERNAH reject: hasilnya berisi gambar yang berhasil saja.
+  // Satu tekstur hilang tidak boleh menggagalkan seluruh kantor.
   const tilesetPaths = map.tilesets.map((t) => t.image).filter((p) => p !== '');
-  let images: Record<string, HTMLImageElement> = {};
-  if (tilesetPaths.length > 0) {
-    try {
-      images = await loadImages(tilesetPaths);
-    } catch (err) {
-      console.error('Gambar tileset gagal dimuat:', err);
-      console.warn('Fallback: petak digambar sebagai rect warna polos (M0).');
-      images = {};
-    }
+  const images = await loadImages(tilesetPaths);
+  const missing = tilesetPaths.filter((p) => images[p] === undefined);
+  if (missing.length > 0) {
+    console.warn(
+      `Tileset tidak termuat (${missing.length}/${tilesetPaths.length}): ${missing.join(', ')} — ` +
+        'petak dari tileset itu memakai fallback rect warna.'
+    );
   }
   // WAJIB sebelum frame pertama.
   setTileImages(images);
@@ -395,7 +389,11 @@ function startGame(
   let youSpokeAt = 0;
 
   // Peta statis: item furnitur cukup dibuat sekali, dipakai ulang tiap frame.
+  // furniture_above ikut y-sort (bukan lagi lapisan datar di atas segalanya):
+  // kanopi/tutup dinding memang harus menutupi aktor yang BERDIRI DI BELAKANGNYA,
+  // tapi tidak boleh menutupi aktor yang sudah lewat di depannya.
   const furnitureBelow = furnitureRenderItems(map, 'furniture_below');
+  const furnitureAbove = furnitureRenderItems(map, 'furniture_above');
 
   // Posisi gambar pemain (hasil interpolasi) — dibaca oleh playerItem.draw.
   let drawX = actor.x;
@@ -454,7 +452,12 @@ function startGame(
 
   // Daftar y-sort dibangun SEKALI: isinya objek yang sama tiap frame (hanya footY
   // yang berubah), dan drawSorted tidak memutasi array pemanggil.
-  const sortItems: RenderItem[] = [...furnitureBelow, playerItem, ...botDraws.map((b) => b.item)];
+  const sortItems: RenderItem[] = [
+    ...furnitureBelow,
+    ...furnitureAbove,
+    playerItem,
+    ...botDraws.map((b) => b.item),
+  ];
 
   /* ---------------- panel UI ---------------- */
 
@@ -469,10 +472,23 @@ function startGame(
     mine: m.author === YOU,
   });
 
+  /**
+   * Ruangan yang isinya SEDANG ditampilkan papan. Bukan `room`: papan bisa saja
+   * masih terbuka sepersekian detik setelah pemain melangkah keluar, dan menghapus
+   * item harus mengenai papan yang benar-benar dilihat, bukan ruangan yang baru.
+   */
+  let boardRoomKey: string | null = null;
+
   const board = new BoardPanel(chatRoot, (itemId: number): void => {
-    if (room) office.removeBoardItem(room.key, itemId);
+    if (boardRoomKey !== null) office.removeBoardItem(boardRoomKey, itemId);
   });
   const note = new NotePanel(chatRoot);
+
+  /** Buka papan sebuah ruangan sambil mencatat ruangan mana yang sedang dilihat. */
+  const openBoard = (key: string, name: string): void => {
+    boardRoomKey = key;
+    board.open(name, office.board(key));
+  };
 
   const chat = new ChatPanel(chatRoot, {
     onSend(body: string): void {
@@ -484,10 +500,11 @@ function startGame(
     onPromote(messageId: number): void {
       const item = office.promote(YOU, messageId);
       // Dedup mengembalikan item lama (tanpa event papan) — tetap buka sebagai umpan balik.
-      if (item && room) board.open(room.name, office.board(room.key));
+      if (item && room) openBoard(room.key, room.name);
     },
     onOpenBoard(): void {
-      if (room) board.open(room.name, office.board(room.key));
+      // Papan milik RUANGAN: tidak ada ruangan, tidak ada papan.
+      if (room) openBoard(room.key, room.name);
     },
     onOpenNote(): void {
       note.open();
@@ -496,7 +513,9 @@ function startGame(
 
   /** Papan yang sedang terbuka ikut menyegarkan diri saat isinya berubah. */
   office.onBoard((changed: string): void => {
-    if (board.isOpen() && room && changed === room.key) board.open(room.name, office.board(room.key));
+    if (!board.isOpen() || boardRoomKey === null || changed !== boardRoomKey) return;
+    const z = map.zones.find((zz) => zz.kind === 'room' && zz.key === boardRoomKey);
+    board.open(z ? z.name : boardRoomKey, office.board(boardRoomKey));
   });
 
   /**
@@ -516,28 +535,42 @@ function startGame(
   /** Tanda tangan daftar penghuni terakhir — supaya DOM tidak dibangun ulang percuma. */
   let lastOccupants = '';
 
-  /** true kalau panel baru saja dibangun ulang (penghuni berubah). */
-  const refreshOccupants = (): boolean => {
-    if (room === null) return false;
+  /**
+   * Penghuni saja: HANYA teks header yang diperbarui (chat.setOccupants).
+   * Daftar pesan TIDAK disentuh, jadi bot yang keluar-masuk ruangan tidak lagi
+   * membangun ulang riwayat dan menyeret gulir pemain ke bawah.
+   * Pembangunan ulang penuh hanya terjadi saat PINDAH ruangan.
+   */
+  const refreshOccupants = (): void => {
+    if (room === null) return;
     const names = office.occupantNames(room.key);
     const sig = names.join('');
-    if (sig === lastOccupants) return false;
+    if (sig === lastOccupants) return;
     lastOccupants = sig;
-    rebuildChat(names);
-    return true;
+    chat.setOccupants(names);
   };
 
   // Overlay nama ruangan + kehadiran di office + isi panel — semuanya di SATU titik,
   // hanya saat ruangan pemain benar-benar berubah.
   let lastRoomKey: string | null | undefined = undefined;
   const syncRoomOverlay = (): void => {
-    const z = roomAt(map, actor.x, actor.y);
+    // Petak yang DITEMPATI kaki aktor, bukan titik px mentah: saat menempel dinding
+    // selatan, titik kaki masuk 1px ke baris dinding sehingga roomAt() versi px
+    // bilang "di luar ruangan" padahal pemain jelas masih berdiri di dalamnya.
+    const t = occupiedTile(actor.x, actor.y);
+    const z = roomAtTile(map, t.x, t.y);
     const key = z ? z.key : null;
     if (key === lastRoomKey) return;
     lastRoomKey = key;
     overlay.textContent = z ? z.name : '';
 
     room = z ? { key: z.key, name: z.name } : null;
+
+    // Papan milik ruangan yang baru saja ditinggalkan — tutup supaya tidak jadi
+    // jendela ke ruangan lain. Catatan pribadi TIDAK ditutup (bukan milik ruangan).
+    if (board.isOpen()) board.close();
+    boardRoomKey = null;
+
     // Kehadiran dibuka SEBELUM membaca visibleMessages: interval mulai sekarang,
     // jadi percakapan yang sudah berlangsung TIDAK ikut terbaca — inti mekanik lupa.
     office.setRoom(YOU, key);
@@ -552,8 +585,8 @@ function startGame(
   // Pesan live di ruangan yang sedang kita tempati pasti disaksikan, jadi aman.
   office.onMessage((m: ChatMessage): void => {
     if (room === null || m.room !== room.key) return;
-    // Kalau penghuni berubah, panel sudah dibangun ulang (termasuk pesan ini).
-    if (!refreshOccupants()) chat.append(toView(m));
+    chat.append(toView(m));
+    refreshOccupants(); // murah: hanya menulis ulang teks header bila berubah
   });
 
   // Hook debug untuk harness eval — DEV saja, hilang total dari build produksi.
@@ -565,29 +598,47 @@ function startGame(
   let occupantTimer = 0;
 
   const update = (dt: number): void => {
+    // Modal terbuka = dunia dijeda untuk pemain: tap dibuang dan arah dianggap nol,
+    // supaya karakter tidak diam-diam berjalan (dan berpindah ruangan!) di balik
+    // papan/catatan yang sedang dibaca. Escape tetap ditangani modal sendiri.
+    const modalOpen = board.isOpen() || note.isOpen();
+
     // Ketuk-untuk-jalan: layar basis -> px dunia -> petak -> A*.
+    // consumeTap() TETAP dipanggil walau modal terbuka — supaya ketukan tidak
+    // mengendap dan tiba-tiba dieksekusi begitu modal ditutup.
     const tap = input.consumeTap();
-    if (tap) {
+    if (tap && !modalOpen) {
       const w = camera.screenToWorld(tap.sx, tap.sy);
       const goal: Vec2 = { x: Math.floor(w.x / TILE), y: Math.floor(w.y / TILE) };
-      const path = findPath(map, playerTile(actor), goal);
+      const from = occupiedTile(actor.x, actor.y);
+      const path = findPath(map, from, goal);
       // null = tak tercapai (abaikan). [] = sudah di petak itu (setPath -> berhenti).
       if (path) actor.setPath(path);
     }
 
-    inputDir.x = input.dirX;
-    inputDir.y = input.dirY;
+    if (modalOpen) {
+      inputDir.x = 0;
+      inputDir.y = 0;
+      actor.clearPath(); // jalur yang sedang berjalan pun ikut berhenti
+    } else {
+      inputDir.x = input.dirX;
+      inputDir.y = input.dirY;
+    }
     actor.update(dt, map, inputDir);
+
+    // Kehadiran pemain ditetapkan DULU, baru bot boleh bicara: kalau bots.update
+    // jalan lebih dahulu, bot bisa mengucapkan sesuatu pada milidetik yang sama
+    // dengan pemain melangkah masuk — dan pesan itu bocor ke ruangan yang secara
+    // interval belum dimasuki (atau sudah ditinggalkan) oleh pemain.
+    syncRoomOverlay();
 
     bots.update(dt);
 
     // Kamera mengikuti posisi LOGIKA (bukan renderPos) supaya tidak getar.
     camera.follow({ x: actor.x, y: actor.y }, map, dt);
 
-    syncRoomOverlay();
-
     // Bot keluar-masuk ruangan: segarkan daftar penghuni sesekali (murah — hanya
-    // membangun ulang DOM kalau daftarnya benar-benar berubah).
+    // menulis ulang teks header kalau daftarnya benar-benar berubah).
     occupantTimer += dt;
     if (occupantTimer >= OCCUPANT_REFRESH_S) {
       occupantTimer = 0;
@@ -629,8 +680,9 @@ function startGame(
 
     drawTileLayer(ctx, map, 'floor', camX, camY);
     drawTileLayer(ctx, map, 'walls', camX, camY);
+    // furniture_below + furniture_above + pemain + bot semuanya dalam SATU pass
+    // y-sort: kanopi menutupi yang di belakangnya, tidak menutupi yang di depannya.
     drawSorted(ctx, sortItems, camX, camY);
-    drawTileLayer(ctx, map, 'furniture_above', camX, camY);
 
     // Indikator bicara digambar PALING AKHIR: fakta "sedang bicara" adalah
     // informasi dunia yang selalu terlihat (isinya tetap tunduk aturan saksi).

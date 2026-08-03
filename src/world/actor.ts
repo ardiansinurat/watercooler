@@ -1,7 +1,9 @@
 // Agen W — aktor (pemain / NPC) dengan gerak manual + ikut jalur A*.
+import { PLAYER_SPEED } from '../config';
 import { TILE } from '../types';
 import type { Dir, GameMap, Vec2 } from '../types';
 import { moveActor } from './collision';
+import { occupiedTile } from './zones';
 
 const EPS = 1e-6;
 
@@ -17,7 +19,7 @@ export class Actor {
   prevY: number;
   dir: Dir = 'down';
   moving = false;
-  speed = 70; // px/detik
+  speed = PLAYER_SPEED; // px/detik
 
   private path: Vec2[] = []; // waypoint dalam px dunia
   private idx = 0;
@@ -29,9 +31,35 @@ export class Actor {
     this.prevY = y;
   }
 
+  /**
+   * Ikuti daftar petak (hasil A*, TANPA petak asal) sebagai jalur waypoint.
+   *
+   * Waypoint pertama disisipi PUSAT PETAK YANG SEDANG DITEMPATI, kecuali aktor
+   * memang sudah tepat di pusatnya. Alasannya: penelusuran jalur menggerakkan
+   * aktor lurus dari posisi sekarang ke waypoint berikutnya TANPA uji tabrakan.
+   * Kalau posisi awal tidak di pusat petak (habis jalan manual, berhenti menempel
+   * dinding, dsb.), segmen pertama menuju pusat petak TETANGGA jadi miring dan
+   * menyerempet sudut tembok — terlihat sebagai badan menembus dinding ~0,7 px.
+   * Dengan sisipan ini setiap segmen selalu pusat→pusat petak bertetangga
+   * (lurus horizontal/vertikal), jadi tidak ada lagi potongan sudut.
+   *
+   * Petak yang ditempati memakai zones.occupiedTile — SATU rumus yang sama
+   * dengan pemeriksaan ruangan (main/bots), supaya tidak ada dua definisi
+   * "aktor ini ada di petak mana" yang bisa berbeda satu baris.
+   */
   setPath(tiles: Vec2[]): void {
-    this.path = tiles.map(tileToWaypoint);
     this.idx = 0;
+    if (tiles.length === 0) {
+      this.path = [];
+      return;
+    }
+
+    const wps = tiles.map(tileToWaypoint);
+    const here = tileToWaypoint(occupiedTile(this.x, this.y));
+    if (Math.abs(here.x - this.x) > EPS || Math.abs(here.y - this.y) > EPS) {
+      wps.unshift(here);
+    }
+    this.path = wps;
   }
 
   clearPath(): void {

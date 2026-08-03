@@ -1,5 +1,8 @@
+import { popModal, pushModal } from './board';
+
 const STORAGE_KEY = 'kyl:desknote';
 const SAVE_DEBOUNCE_MS = 400;
+const SAVE_FAIL_TEXT = 'catatan tidak bisa disimpan di peramban ini';
 
 function loadNote(): string {
   try {
@@ -9,19 +12,26 @@ function loadNote(): string {
   }
 }
 
-function saveNote(text: string): void {
+/** true kalau tulisan benar-benar masuk localStorage. */
+function saveNote(text: string): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, text);
+    return true;
   } catch {
-    // localStorage tidak tersedia (mis. privat/penuh) -> abaikan diam-diam.
+    // Privat/penuh/diblokir — pemanggil yang memberi tahu pemain, jangan senyap.
+    return false;
   }
 }
 
 export class NotePanel {
   private overlay: HTMLDivElement;
   private textarea: HTMLTextAreaElement;
+  private statusEl: HTMLParagraphElement;
   private open_ = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Ada perubahan yang belum tersimpan. Mencegah flush menimpa catatan dengan '' */
+  /* (mis. pagehide sebelum panel pernah dibuka: textarea masih kosong). */
+  private dirty = false;
 
   constructor(container: HTMLElement) {
     const overlay = document.createElement('div');
@@ -55,29 +65,45 @@ export class NotePanel {
     const textarea = document.createElement('textarea');
     textarea.className = 'note-panel__textarea';
     textarea.placeholder = 'Tulis catatan pribadimu di sini...';
-    textarea.addEventListener('input', () => this.scheduleSave());
+    textarea.addEventListener('input', () => {
+      this.dirty = true;
+      this.scheduleSave();
+    });
+
+    const statusEl = document.createElement('p');
+    statusEl.className = 'note-panel__status';
+    statusEl.setAttribute('role', 'status');
 
     card.appendChild(header);
     card.appendChild(textarea);
+    card.appendChild(statusEl);
     overlay.appendChild(card);
     container.appendChild(overlay);
 
     this.overlay = overlay;
     this.textarea = textarea;
+    this.statusEl = statusEl;
 
-    document.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && this.isOpen()) this.close();
+    // Tab ditutup / aplikasi ke latar / navigasi keluar: tulisan yang masih menunggu
+    // debounce ikut tersimpan. 'hidden' + pagehide = jalur andal di ponsel.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.flushSave();
     });
+    window.addEventListener('pagehide', () => this.flushSave());
   }
 
   open(): void {
+    this.flushSave(); // simpan perubahan lama sebelum isi textarea ditimpa
     this.textarea.value = loadNote();
+    this.dirty = false;
     this.open_ = true;
     this.overlay.classList.add('is-open');
+    pushModal(this); // menutup modal lain yang terbuka + jadi target Escape
     this.textarea.focus();
   }
 
   close(): void {
+    popModal(this);
     this.flushSave();
     this.open_ = false;
     this.overlay.classList.remove('is-open');
@@ -91,7 +117,7 @@ export class NotePanel {
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      saveNote(this.textarea.value);
+      this.doSave();
     }, SAVE_DEBOUNCE_MS);
   }
 
@@ -100,6 +126,14 @@ export class NotePanel {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    saveNote(this.textarea.value);
+    this.doSave();
+  }
+
+  private doSave(): void {
+    if (!this.dirty) return; // tidak ada yang perlu ditulis -> jangan timpa isi lama
+    const ok = saveNote(this.textarea.value);
+    // Gagal: tetap 'dirty' supaya percobaan berikutnya mencoba lagi, dan pemain diberi tahu.
+    this.dirty = !ok;
+    this.statusEl.textContent = ok ? '' : SAVE_FAIL_TEXT;
   }
 }
