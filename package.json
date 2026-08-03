@@ -1,0 +1,19 @@
+{
+  "name": "kantor-yang-lupa",
+  "version": "0.2.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Ardian Sinurat",
+  "repository": "github:ardiansinurat/kantor-yang-lupa",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "genmap": "node scripts/genmap.mjs",
+    "setup:assets": "node scripts/setup-assets.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.2.0"
+  }
+}

@@ -1,0 +1,5 @@
+node_modules
+dist
+# Asset pack berlisensi (LimeZu Modern Interiors) — lisensinya melarang redistribusi,
+# jadi jangan ikut ke repo. Simpan lokal / private storage saja.
+assets/

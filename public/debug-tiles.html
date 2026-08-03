@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Katalog tile — Kantor yang Lupa (M1)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px 20px 60px;
+    background: #1a1721; color: #e8e4d8;
+    font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  h1 { font-size: 18px; margin: 0 0 4px; letter-spacing: .04em; }
+  .sub { color: #9a92a8; margin: 0 0 18px; font-size: 12px; }
+  .sub code { color: #d0c6a8; }
+  #err {
+    display: none; margin: 16px 0; padding: 12px 14px;
+    background: #401c22; border: 1px solid #a33; border-radius: 6px; color: #ffd9d9;
+    white-space: pre-wrap;
+  }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 8px 20px;
+    margin: 0 0 22px; padding: 10px 14px;
+    background: #221e2c; border: 1px solid #322c40; border-radius: 6px;
+    color: #b9b1c6; font-size: 12px;
+  }
+  h2 {
+    font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+    color: #c9a35e; margin: 26px 0 10px; padding-bottom: 6px;
+    border-bottom: 1px solid #322c40;
+  }
+  .grid {
+    display: grid; gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+  .cell {
+    background: #221e2c; border: 1px solid #322c40; border-radius: 6px;
+    padding: 8px 6px 7px; text-align: center;
+  }
+  .cell canvas {
+    display: block; margin: 0 auto 6px;
+    width: 48px; height: 48px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background:
+      repeating-conic-gradient(#2c2738 0% 25%, #241f2f 0% 50%) 0 0 / 12px 12px;
+    border: 1px solid #3d3550; border-radius: 3px;
+  }
+  .lbl { color: #f0ead8; font-size: 11px; word-break: break-all; line-height: 1.35; }
+  .idx { color: #7fb3d5; font-size: 10px; }
+  .rc  { color: #8b8298; font-size: 10px; }
+</style>
+</head>
+<body>
+<h1>Katalog tile — Kantor yang Lupa (M1)</h1>
+<p class="sub">
+  Indeks LOKAL 0-based per tileset (<code>indeks = baris * kolom + kolom_ke</code>).
+  Sumber data: <code>/assets/tilecatalog.json</code> — hasil <code>node scripts/tilecatalog.mjs</code>.
+  Skala 3&times;, <code>imageRendering: pixelated</code>.
+</p>
+<div id="err"></div>
+<div class="meta" id="meta"></div>
+<div id="out"></div>
+
+<script>
+(async function () {
+  const errBox = document.getElementById('err');
+  const fail = (msg) => { errBox.style.display = 'block'; errBox.textContent = msg; };
+
+  function loadImage(src) {
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = () => rej(new Error('gagal memuat gambar: ' + src));
+      img.src = src;
+    });
+  }
+
+  let data;
+  try {
+    const r = await fetch('/assets/tilecatalog.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + r.statusText);
+    data = await r.json();
+  } catch (e) {
+    fail(
+      'Tidak bisa membaca /assets/tilecatalog.json\n' + e.message +
+      '\n\nJalankan dulu:  node scripts/tilecatalog.mjs\n' +
+      'lalu buka halaman ini lewat dev server (npm run dev), bukan file://'
+    );
+    return;
+  }
+
+  const images = {};
+  try {
+    await Promise.all(data.tilesets.map(async (ts) => {
+      images[ts.image] = await loadImage('/assets/' + ts.image);
+    }));
+  } catch (e) {
+    fail(e.message + '\n\nPastikan PNG sudah disalin ke public/assets/.');
+    return;
+  }
+
+  const meta = document.getElementById('meta');
+  meta.innerHTML = data.tilesets.map((ts) => {
+    const img = images[ts.image];
+    const ok = img.naturalWidth === ts.imagewidth && img.naturalHeight === ts.imageheight;
+    return '<span><b>' + ts.image + '</b> &mdash; ' +
+      img.naturalWidth + '&times;' + img.naturalHeight + ' px, ' +
+      ts.columns + ' kolom &times; ' + ts.rows + ' baris = ' + ts.tilecount + ' tile ' +
+      (ok ? '<span style="color:#7ec87e">&check;</span>'
+          : '<span style="color:#ff8a8a">&ne; ' + ts.imagewidth + '&times;' + ts.imageheight + '</span>') +
+      '</span>';
+  }).join('') + '<span>total tile terpilih: <b>' + data.items.length + '</b></span>';
+
+  const out = document.getElementById('out');
+  const groups = [];
+  const byGroup = new Map();
+  for (const it of data.items) {
+    if (!byGroup.has(it.group)) { byGroup.set(it.group, []); groups.push(it.group); }
+    byGroup.get(it.group).push(it);
+  }
+
+  const SCALE = 3;
+  for (const g of groups) {
+    const h2 = document.createElement('h2');
+    h2.textContent = g;
+    out.appendChild(h2);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+
+    for (const it of byGroup.get(g)) {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+
+      const cv = document.createElement('canvas');
+      cv.width = 16 * SCALE;
+      cv.height = 16 * SCALE;
+      const ctx = cv.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      const img = images[it.image];
+      const sx = (it.index % it.columns) * 16;
+      const sy = Math.floor(it.index / it.columns) * 16;
+      ctx.drawImage(img, sx, sy, 16, 16, 0, 0, 16 * SCALE, 16 * SCALE);
+      cell.appendChild(cv);
+
+      const lbl = document.createElement('div');
+      lbl.className = 'lbl';
+      lbl.textContent = it.label;
+      cell.appendChild(lbl);
+
+      const idx = document.createElement('div');
+      idx.className = 'idx';
+      idx.textContent = '#' + it.index;
+      cell.appendChild(idx);
+
+      const rc = document.createElement('div');
+      rc.className = 'rc';
+      rc.textContent = 'r' + it.row + ' c' + it.col;
+      cell.appendChild(rc);
+
+      grid.appendChild(cell);
+    }
+    out.appendChild(grid);
+  }
+})();
+</script>
+</body>
+</html>

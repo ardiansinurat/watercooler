@@ -1,0 +1,400 @@
+/* ============================================================
+   panels.css — ChatPanel (chat.ts) + BoardPanel/NotePanel modal
+   (board.ts, note.ts). Diimpor sekali dari chat.ts.
+   Palet: latar #1a1721ee, teks #e8e4d8, aksen #96683c.
+   z-index: dpad = 20 (lihat dpad.css) > modal = 30 (topmost)
+   chat-panel = 10 (di bawah dpad, tidak pernah menutupinya).
+   ============================================================ */
+
+/* ---------- ChatPanel (sudut kanan, lebar 300px, tinggi penuh) --- */
+
+.chat-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 300px;
+  z-index: 10;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  background: #1a1721ee;
+  color: #e8e4d8;
+  font-family: system-ui, sans-serif;
+  font-size: 13px;
+  box-shadow: -2px 0 12px rgba(0, 0, 0, 0.35);
+  transition: height 0.15s ease;
+}
+
+.chat-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(232, 228, 216, 0.15);
+  flex: 0 0 auto;
+}
+
+.chat-panel__room {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chat-panel__room-name {
+  font-weight: 700;
+  font-size: 13px;
+  color: #e8e4d8;
+  overflow-wrap: anywhere;
+}
+
+.chat-panel__room-name--empty {
+  font-weight: 400;
+  font-style: italic;
+  color: rgba(232, 228, 216, 0.65);
+  font-size: 12px;
+}
+
+.chat-panel__occupants {
+  font-size: 11px;
+  color: rgba(232, 228, 216, 0.65);
+  overflow-wrap: anywhere;
+}
+
+.chat-panel__actions {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.chat-panel__btn,
+.chat-panel__toggle {
+  background: rgba(150, 104, 60, 0.25);
+  border: 1px solid rgba(150, 104, 60, 0.6);
+  color: #e8e4d8;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 5px 7px;
+  cursor: pointer;
+}
+
+.chat-panel__btn:hover,
+.chat-panel__toggle:hover {
+  background: rgba(150, 104, 60, 0.45);
+}
+
+.chat-panel__toggle {
+  padding: 5px 8px;
+  font-weight: 700;
+}
+
+.chat-panel__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.chat-panel__messages {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-msg {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 92%;
+}
+
+.chat-msg--mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.chat-msg__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(232, 228, 216, 0.08);
+}
+
+.chat-msg--mine .chat-msg__row {
+  background: rgba(150, 104, 60, 0.35);
+}
+
+.chat-msg__author {
+  font-weight: 700;
+  font-size: 11px;
+  color: #d8ad86;
+  white-space: nowrap;
+}
+
+.chat-msg--mine .chat-msg__author {
+  color: #f0c99a;
+}
+
+.chat-msg__body {
+  font-size: 12.5px;
+  color: #e8e4d8;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-msg__promote {
+  margin-top: 2px;
+  background: none;
+  border: none;
+  color: rgba(232, 228, 216, 0.55);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 1px 2px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.chat-msg:hover .chat-msg__promote,
+.chat-msg:focus-within .chat-msg__promote {
+  opacity: 1;
+}
+
+.chat-msg__promote:hover {
+  color: #d8ad86;
+  text-decoration: underline;
+}
+
+.chat-panel__form {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  border-top: 1px solid rgba(232, 228, 216, 0.15);
+}
+
+.chat-panel__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: rgba(232, 228, 216, 0.08);
+  border: 1px solid rgba(232, 228, 216, 0.2);
+  border-radius: 5px;
+  color: #e8e4d8;
+  font-family: inherit;
+  font-size: 12.5px;
+  padding: 6px 8px;
+}
+
+.chat-panel__input::placeholder {
+  color: rgba(232, 228, 216, 0.4);
+}
+
+.chat-panel__input:disabled,
+.chat-panel__send:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.chat-panel__send {
+  flex: 0 0 auto;
+  background: #96683c;
+  border: none;
+  border-radius: 5px;
+  color: #1a1721;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.chat-panel__send:hover:not(:disabled) {
+  background: #a8754a;
+}
+
+/* Panel dilipat jadi bar tipis (header saja) lewat tombol toggle. */
+.chat-panel--collapsed {
+  bottom: auto;
+  height: auto;
+}
+
+.chat-panel--collapsed .chat-panel__body,
+.chat-panel--collapsed .chat-panel__form {
+  display: none;
+}
+
+/* ---------- Modal (BoardPanel & NotePanel): overlay + kartu tengah --- */
+
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: auto;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 9, 14, 0.55);
+  padding: 16px;
+}
+
+.modal-overlay.is-open {
+  display: flex;
+}
+
+.modal-card {
+  width: min(420px, 100%);
+  max-height: min(560px, 86vh);
+  display: flex;
+  flex-direction: column;
+  background: #1a1721ee;
+  color: #e8e4d8;
+  font-family: system-ui, sans-serif;
+  border: 1px solid rgba(150, 104, 60, 0.5);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.modal-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(232, 228, 216, 0.15);
+  flex: 0 0 auto;
+}
+
+.modal-card__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.modal-card__close {
+  flex: 0 0 auto;
+  background: none;
+  border: none;
+  color: #e8e4d8;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.modal-card__close:hover {
+  background: rgba(232, 228, 216, 0.12);
+}
+
+/* ---------- BoardPanel ---------- */
+
+.board-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.board-panel__item {
+  position: relative;
+  background: rgba(232, 228, 216, 0.08);
+  border-radius: 6px;
+  padding: 8px 30px 8px 10px;
+}
+
+.board-panel__body {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.board-panel__by {
+  margin-top: 4px;
+  font-size: 11px;
+  color: rgba(232, 228, 216, 0.6);
+}
+
+.board-panel__remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: none;
+  border: none;
+  color: rgba(232, 228, 216, 0.55);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.board-panel__remove:hover {
+  color: #e8756a;
+  background: rgba(232, 228, 216, 0.12);
+}
+
+.board-panel__empty {
+  margin: 0;
+  padding: 16px 12px 20px;
+  text-align: center;
+  font-size: 12.5px;
+  color: rgba(232, 228, 216, 0.55);
+}
+
+.board-panel__empty--hidden {
+  display: none;
+}
+
+/* ---------- NotePanel ---------- */
+
+.note-panel__textarea {
+  flex: 1 1 auto;
+  min-height: 220px;
+  resize: vertical;
+  margin: 12px;
+  padding: 10px;
+  background: rgba(232, 228, 216, 0.08);
+  border: 1px solid rgba(232, 228, 216, 0.2);
+  border-radius: 6px;
+  color: #e8e4d8;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ---------- Mobile / pointer kasar: lembar bawah, jangan tutupi dpad --- */
+
+@media (max-width: 700px), (pointer: coarse) {
+  .chat-panel {
+    top: auto;
+    /* dpad ada di kiri-bawah (16px + lebar 152px) -> geser panel ke kanannya. */
+    left: 176px;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: 40dvh;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.4);
+  }
+
+  .chat-panel--collapsed {
+    height: auto;
+  }
+
+  .modal-card {
+    width: min(360px, 100%);
+  }
+}
