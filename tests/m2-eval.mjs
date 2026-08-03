@@ -75,6 +75,18 @@ try {
   check('boot: 3 bot aktif', botCount === 3, `${botCount} bot`);
   check('aset: nol request gagal', respFail.filter((u) => u.includes('/assets/')).length === 0, respFail.join('|') || 'bersih');
 
+  // ===== M4: bot seed langsung duduk berhadapan =====
+  let sit = null;
+  for (let i = 0; i < 16; i++) {
+    sit = await page.evaluate(() => ({ alex: window.__kyl.botView('alex'), amelia: window.__kyl.botView('amelia') }));
+    if (sit.alex.pose === 'sit' && sit.amelia.pose === 'sit') break;
+    await sleep(400);
+  }
+  const sitOk = sit && sit.alex.pose === 'sit' && sit.amelia.pose === 'sit' &&
+    ['left', 'right'].includes(sit.alex.sitDir) && ['left', 'right'].includes(sit.amelia.sitDir) &&
+    sit.alex.sitDir !== sit.amelia.sitDir;
+  check('M4: bot seed duduk (sit) saling berhadapan', sitOk, JSON.stringify(sit));
+
   // ===== MOMEN PENENTU =====
   // Bot alex+amelia di-seed mengobrol di fokus sejak boot. Tunggu >=2 pesan total.
   let info = null;
@@ -98,9 +110,17 @@ try {
   check('MOMEN PENENTU: UI = lapisan data (panel == visible)', panelN === info.visible, `panel=${panelN} visible=${info.visible}`);
   await shot(page, 'm2-momen-penentu');
 
-  // Pesan bot BERIKUTNYA muncul live
-  let appeared = false, after = null;
-  for (let i = 0; i < 30; i++) { await sleep(500); after = await simInfo(page, 'fokus'); if (after.visible >= 1) { appeared = true; break; } }
+  // Pesan bot BERIKUTNYA muncul live (+ M4: pantau flag mengetik selama menunggu)
+  let appeared = false, after = null, typingSeen = false;
+  for (let i = 0; i < 30; i++) {
+    await sleep(500);
+    const t = await page.evaluate(() => window.__kyl.botView('alex').typing || window.__kyl.botView('amelia').typing);
+    if (t) typingSeen = true;
+    after = await simInfo(page, 'fokus');
+    if (after.visible >= 1 && typingSeen) { appeared = true; break; }
+    if (after.visible >= 1 && i > 20) { appeared = true; break; }
+  }
+  check('M4 bongo: bot terlihat MENGETIK sebelum baris keluar', typingSeen, `typingSeen=${typingSeen}`);
   const panelAfter = await panelMsgCount(page);
   check('live: pesan bot berikutnya muncul (visible>=1, panel>=1)', appeared && panelAfter >= 1, `visible=${after && after.visible} panel=${panelAfter}`);
   check('live: yang tersembunyi tetap tersembunyi (visible<total)', after && after.visible < after.total, JSON.stringify(after));
@@ -249,6 +269,40 @@ try {
   await page.keyboard.up('ArrowDown');
   const wall = await page.evaluate(() => ({ room: window.__kyl.sim.roomOf('you'), y: window.__kyl.actor.y, ov: (document.getElementById('room-overlay') || {}).textContent }));
   check('P0 dinding selatan: menempel dinding tetap DI DALAM rapat', wall.room === 'rapat' && wall.ov === 'Ruang Rapat', JSON.stringify(wall));
+
+  // ===== M4: gelembung mengetik pemain (probe piksel) + toggle audio =====
+  const bubbleRegion = () => page.evaluate(() => {
+    const k = window.__kyl;
+    const c = document.getElementById('game');
+    const x0 = Math.max(0, k.screen.x - 6), y0 = Math.max(0, k.screen.y - 42);
+    const d = c.getContext('2d').getImageData(x0, y0, 13, 10).data;
+    let light = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 225 && d[i + 1] > 220 && d[i + 2] > 205) light++;
+    return light;
+  });
+  await page.evaluate(() => document.querySelector('.chat-panel__form input').focus());
+  await page.keyboard.type('sedang mengetik uji bongo', { delay: 60 });
+  const lightTyping = await bubbleRegion();
+  await tapBase(page, 100, 100); // blur ke canvas (tidak jalan jauh; fokus lepas)
+  await sleep(2600);
+  await waitStill(page);
+  const lightIdle = await bubbleRegion();
+  check('M4: gelembung mengetik pemain muncul & hilang', lightTyping >= 12 && lightIdle < 6, `saat mengetik=${lightTyping} px, setelah diam=${lightIdle} px`);
+
+  const amb = await page.evaluate(() => {
+    const a = window.__kyl.ambient;
+    const btn = document.getElementById('audio-toggle');
+    if (!a || !btn) return null;
+    const e0 = a.enabled;
+    btn.click();
+    const e1 = a.enabled;
+    btn.click();
+    const e2 = a.enabled;
+    let stored = '';
+    try { stored = localStorage.getItem('kyl:ambient') || ''; } catch {}
+    return { e0, e1, e2, stored };
+  });
+  check('M4: ambient ada + toggle 🔊 membalik state', amb && amb.e1 === !amb.e0 && amb.e2 === amb.e0, JSON.stringify(amb));
 
   // ===== REGRESI M1: getar jalan + diam =====
   // Target (28,16): sx aman dari panel; cek anti-vakum: pemain HARUS benar-benar sampai.

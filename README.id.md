@@ -14,7 +14,7 @@ Status: **M0–M2 selesai** (lokal, tanpa server). M3 (multiplayer) belum dimula
 | M1 | Tileset & sprite karakter (LimeZu Modern Interiors, 16×16), peta kantor | ✅ |
 | M2 | Chat per ruangan + **mekanik lupa** (aturan saksi), papan tulis, catatan meja, bot rekan kerja | ✅ |
 | M3 | Server WS + Postgres + multiplayer | — |
-| M4 | Rasa hidup: animasi duduk/mengetik, suara ambient, penyetelan rasa | — |
+| M4 | Rasa hidup: bot duduk & terlihat mengetik sebelum bicara, ponsel/kopi, suara ketikan ambient prosedural (WebAudio), glow meja | ✅ |
 
 ## Cara jalan
 

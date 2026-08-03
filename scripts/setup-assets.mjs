@@ -25,6 +25,10 @@ const FILES = [
   ...CHARS.flatMap((n) => [
     [join('Characters_free', `${n}_idle_anim_16x16.png`), join('char', `${n}_idle_anim_16x16.png`)],
     [join('Characters_free', `${n}_run_16x16.png`), join('char', `${n}_run_16x16.png`)],
+    // M4: pose duduk & main ponsel. Varian "sit" (bukan sit2/sit3) — lihat catatan
+    // tata letak di src/render/sprites.ts. sit2/sit3 sengaja TIDAK disalin.
+    [join('Characters_free', `${n}_sit_16x16.png`), join('char', `${n}_sit_16x16.png`)],
+    [join('Characters_free', `${n}_phone_16x16.png`), join('char', `${n}_phone_16x16.png`)],
   ]),
 ];
 

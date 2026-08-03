@@ -64,6 +64,46 @@ body {
 }
 
 /*
+ * Tombol suara ambient (M4). Pojok KIRI-ATAS: overlay ruangan ada di kanan-atas
+ * dan dpad di kiri-bawah, jadi sudut ini satu-satunya yang tidak pernah bentrok.
+ */
+#audio-toggle {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 40;
+  pointer-events: auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(232, 228, 216, 0.25);
+  border-radius: 6px;
+  background: rgba(26, 23, 33, 0.6);
+  color: #e8e4d8;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#audio-toggle:hover {
+  background: rgba(26, 23, 33, 0.85);
+  border-color: rgba(232, 228, 216, 0.45);
+}
+
+/* Target sentuh minimal di perangkat tanpa hover. */
+@media (hover: none), (pointer: coarse) {
+  #audio-toggle {
+    width: 36px;
+    height: 36px;
+    font-size: 17px;
+  }
+}
+
+/*
  * Container panel M2 (chat/papan/catatan). Isinya position:fixed dengan
  * pointer-events sendiri (lihat src/ui/panels.css), jadi container-nya harus
  * TEMBUS pointer supaya ketuk-untuk-jalan di canvas tidak terhalang.

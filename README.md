@@ -15,7 +15,7 @@ Status: **M0–M2 complete** (fully local, no server yet). M3 (multiplayer) not 
 | M1 | Tileset & character sprites (LimeZu Modern Interiors, 16×16), office map | ✅ |
 | M2 | Per-room chat + **the forgetting mechanic** (witness rule), whiteboards, desk notes, coworker bots | ✅ |
 | M3 | WS server + Postgres + multiplayer | — |
-| M4 | Liveliness: sit/typing animation, ambient sound, feel tuning | — |
+| M4 | Liveliness: bots sit at desks & visibly type before speaking, phone/coffee idle behavior, procedural ambient typing audio (WebAudio, zero assets), desk glow | ✅ |
 
 ## Running
 

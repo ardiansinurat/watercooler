@@ -6,7 +6,17 @@ import './style.css';
 
 import { TILE, BASE_W, BASE_H } from './types';
 import type { GameMap, RenderItem, Vec2 } from './types';
-import { SPEAK_WINDOW_MS, SHADOW_RX, SHADOW_RY, SHADOW_ALPHA } from './config';
+import {
+  SPEAK_WINDOW_MS,
+  SHADOW_RX,
+  SHADOW_RY,
+  SHADOW_ALPHA,
+  TYPING_CYCLE_MS,
+  TYPING_PLAYER_WINDOW_MS,
+  GLOW_COLOR,
+  GLOW_LAYERS,
+  AMBIENT_POLL_MS,
+} from './config';
 
 import { loadMap, drawTileLayer, furnitureRenderItems, setTileImages } from './render/tilemap';
 import { Camera } from './render/camera';
@@ -16,6 +26,7 @@ import { PlayerSprite } from './render/sprites';
 import { startLoop } from './core/loop';
 import { Input } from './core/input';
 import { loadImages } from './core/assets';
+import { AmbientAudio } from './audio/ambient';
 
 import { Actor } from './world/actor';
 import { isWalkableTile } from './world/collision';
@@ -25,7 +36,7 @@ import { occupiedTile, roomAtTile } from './world/zones';
 import { LocalOffice } from './sim/office';
 import type { ChatMessage } from './sim/office';
 import { Bots } from './sim/bots';
-import type { BotConfig } from './sim/bots';
+import type { BotConfig, BotView } from './sim/bots';
 
 import { createDpad } from './ui/dpad';
 import { ChatPanel } from './ui/chat';
@@ -39,33 +50,44 @@ import { NotePanel } from './ui/note';
 
 const MAP_URL = '/maps/office.tmj';
 
-/** Sheet karakter Adam (16×32/frame) — lihat src/render/sprites.ts. Pemain = Adam. */
-const SPRITE_IDLE_URL = '/assets/char/Adam_idle_anim_16x16.png';
-const SPRITE_RUN_URL = '/assets/char/Adam_run_16x16.png';
+/**
+ * Keempat sheet satu karakter (M4). idle/run WAJIB; sit/phone opsional —
+ * loadFull menjadikannya null kalau gagal dan drawPose jatuh ke frame idle,
+ * jadi satu berkas pose yang hilang tidak pernah menjatuhkan game.
+ */
+interface CharSheets {
+  idle: string;
+  run: string;
+  sit: string;
+  phone: string;
+}
+
+function charSheets(name: string): CharSheets {
+  return {
+    idle: `/assets/char/${name}_idle_anim_16x16.png`,
+    run: `/assets/char/${name}_run_16x16.png`,
+    sit: `/assets/char/${name}_sit_16x16.png`,
+    phone: `/assets/char/${name}_phone_16x16.png`,
+  };
+}
+
+/** Pemain memakai Adam. */
+const PLAYER_SHEETS = charSheets('Adam');
 
 /** Id aktor pemain di LocalOffice. */
 const YOU = 'you';
 
-/** Bot kantor (M2). Sheet-nya sama formatnya dengan Adam. */
+/** Bot kantor (M2) + sheet pose M4-nya. */
+const BOT_SHEETS: Record<string, CharSheets> = {
+  alex: charSheets('Alex'),
+  amelia: charSheets('Amelia'),
+  bob: charSheets('Bob'),
+};
+
 const BOT_CONFIGS: BotConfig[] = [
-  {
-    id: 'alex',
-    name: 'Alex',
-    idleUrl: '/assets/char/Alex_idle_anim_16x16.png',
-    runUrl: '/assets/char/Alex_run_16x16.png',
-  },
-  {
-    id: 'amelia',
-    name: 'Amelia',
-    idleUrl: '/assets/char/Amelia_idle_anim_16x16.png',
-    runUrl: '/assets/char/Amelia_run_16x16.png',
-  },
-  {
-    id: 'bob',
-    name: 'Bob',
-    idleUrl: '/assets/char/Bob_idle_anim_16x16.png',
-    runUrl: '/assets/char/Bob_run_16x16.png',
-  },
+  { id: 'alex', name: 'Alex', idleUrl: BOT_SHEETS.alex.idle, runUrl: BOT_SHEETS.alex.run },
+  { id: 'amelia', name: 'Amelia', idleUrl: BOT_SHEETS.amelia.idle, runUrl: BOT_SHEETS.amelia.run },
+  { id: 'bob', name: 'Bob', idleUrl: BOT_SHEETS.bob.idle, runUrl: BOT_SHEETS.bob.run },
 ];
 
 /** Petak walkable yang berbeda-beda di area terbuka (pemain spawn di (19,16)). */
@@ -126,6 +148,7 @@ const ctx = get2d(canvas);
 const overlay = el<HTMLElement>('room-overlay');
 const dpadContainer = el<HTMLElement>('dpad-container');
 const chatRoot = el<HTMLElement>('chat-root');
+const uiRoot = el<HTMLElement>('ui');
 
 /**
  * Penskalaan integer (WAJIB persis — docs/M0-CONTRACT.md §src/main.ts).
@@ -210,20 +233,61 @@ function showStatus(lines: string[], color: string): void {
  * Bantuan dunia
  * ------------------------------------------------------------------ */
 
+/** Titik gelembung: gelap = titik biasa, terang = titik yang sedang "menyala". */
+const DOT_IDLE = '#2b2733';
+const DOT_ACTIVE = '#96683c';
+
 /**
- * Indikator "sedang bicara": gelembung putih kecil + 3 titik di atas kepala.
- * Yang terlihat hanya FAKTA seseorang bicara — isinya tetap tunduk aturan saksi.
+ * Indikator di atas kepala: gelembung putih kecil + 3 titik.
+ * Yang terlihat hanya FAKTA seseorang bicara/mengetik — ISINYA tetap tunduk
+ * aturan saksi (lihat sim/office.ts). Ini sengaja: di kantor sungguhan pun kamu
+ * bisa melihat orang mengetik tanpa tahu apa yang diketiknya.
+ *
+ * `activeDot` null = gelembung BICARA statis (3 titik sama).
+ * 0..2 = gelembung MENGETIK, titik ke-n lebih terang dan naik 1 px.
  */
-function drawSpeechBubble(c: CanvasRenderingContext2D, px: number, py: number): void {
+function drawBubble(c: CanvasRenderingContext2D, px: number, py: number, activeDot: number | null): void {
   const bx = px - BUBBLE_W / 2;
   const by = py + BUBBLE_ANCHOR_DY - BUBBLE_H;
   c.fillStyle = '#f4f2ec';
   c.fillRect(bx, by, BUBBLE_W, BUBBLE_H);
-  c.fillStyle = '#2b2733';
+
   const dy = by + 2;
-  c.fillRect(bx + 1, dy, 1, 2);
-  c.fillRect(bx + 3, dy, 1, 2);
-  c.fillRect(bx + 5, dy, 1, 2);
+  for (let i = 0; i < 3; i++) {
+    const on = activeDot === i;
+    c.fillStyle = on ? DOT_ACTIVE : DOT_IDLE;
+    c.fillRect(bx + 1 + i * 2, on ? dy - 1 : dy, 1, 2);
+  }
+}
+
+/** Titik yang menyala pada siklus mengetik (0..2), dari jam dinding. */
+function typingDot(now: number): number {
+  const phase = ((now % TYPING_CYCLE_MS) + TYPING_CYCLE_MS) % TYPING_CYCLE_MS;
+  return Math.min(2, Math.floor((phase / TYPING_CYCLE_MS) * 3));
+}
+
+/**
+ * Glow hangat di meja yang sedang diduduki — pengganti "lampu meja" (free pack
+ * tidak punya asetnya). Digambar dengan composite 'lighter' supaya menambah
+ * cahaya, bukan menutupi tekstur lantai/meja.
+ *
+ * `seat` = petak DUDUK; petak mejanya ada tepat di bawahnya, jadi pusat glow
+ * ditaruh di garis batas keduanya supaya menerangi keduanya sekaligus.
+ */
+function drawDeskGlow(c: CanvasRenderingContext2D, seat: Vec2, camX: number, camY: number): void {
+  const cx = seat.x * TILE + TILE / 2 - camX;
+  const cy = (seat.y + 1) * TILE - camY;
+
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.fillStyle = GLOW_COLOR;
+  for (const [rx, ry, alpha] of GLOW_LAYERS) {
+    c.globalAlpha = alpha;
+    c.beginPath();
+    c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
 }
 
 /** Bayangan ellipse tipis di kaki — sama untuk pemain maupun bot. */
@@ -310,17 +374,15 @@ function errText(err: unknown): string {
  * sprite gagal → fallback kotak 12×16 M0. Dev/eval tetap bisa jalan tanpa aset.
  */
 async function boot(): Promise<void> {
-  const spritePromise = PlayerSprite.load(SPRITE_IDLE_URL, SPRITE_RUN_URL).catch(
-    (err: unknown): null => {
-      console.error('Sprite karakter gagal dimuat:', err);
-      console.warn('Fallback: pemain digambar sebagai kotak 12×16 (M0).');
-      return null;
-    }
-  );
+  const spritePromise = PlayerSprite.loadFull(PLAYER_SHEETS).catch((err: unknown): null => {
+    console.error('Sprite karakter gagal dimuat:', err);
+    console.warn('Fallback: pemain digambar sebagai kotak 12×16 (M0).');
+    return null;
+  });
 
   // Sheet tiap bot ikut dimuat sekarang juga (paralel dengan peta & sheet pemain).
   const botSpritePromises = BOT_CONFIGS.map((cfg) =>
-    PlayerSprite.load(cfg.idleUrl, cfg.runUrl).catch((err: unknown): null => {
+    PlayerSprite.loadFull(BOT_SHEETS[cfg.id]).catch((err: unknown): null => {
       console.error(`Sprite bot "${cfg.id}" gagal dimuat:`, err);
       console.warn(`Fallback: ${cfg.name} digambar sebagai kotak 12×16 (M0).`);
       return null;
@@ -387,6 +449,28 @@ function startGame(
 
   /** Waktu terakhir PEMAIN berhasil bicara (bots.lastSpokeAt hanya untuk bot). */
   let youSpokeAt = 0;
+  /** Waktu keystroke terakhir pemain di input chat — sumber gelembung mengetik. */
+  let youTypedAt = 0;
+
+  /* ---------------- audio ambient + tombolnya ---------------- */
+
+  const ambient = new AmbientAudio();
+
+  const audioBtn = document.createElement('button');
+  audioBtn.type = 'button';
+  audioBtn.id = 'audio-toggle';
+  const syncAudioBtn = (): void => {
+    const on = ambient.enabled;
+    audioBtn.textContent = on ? '🔊' : '🔇';
+    audioBtn.setAttribute('aria-label', on ? 'Matikan suara ambient' : 'Nyalakan suara ambient');
+    audioBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  };
+  audioBtn.addEventListener('click', () => {
+    ambient.setEnabled(!ambient.enabled);
+    syncAudioBtn();
+  });
+  syncAudioBtn();
+  uiRoot.appendChild(audioBtn);
 
   // Peta statis: item furnitur cukup dibuat sekali, dipakai ulang tiap frame.
   // furniture_above ikut y-sort (bukan lagi lapisan datar di atas segalanya):
@@ -408,8 +492,9 @@ function startGame(
       // 1) bayangan di kaki (sebelum badan)
       drawShadow(c, px, py);
 
-      // 2) badan: sprite Adam 16×32 (anchor kaki tengah-bawah, diurus sprite)
-      if (sprite) sprite.draw(c, px, py, actor.dir, actor.moving, performance.now());
+      // 2) badan: sprite Adam 16×32 (anchor kaki tengah-bawah, diurus sprite).
+      // Pemain SELALU pose 'stand' — duduk/ponsel belum ada untuk pemain di M4.
+      if (sprite) sprite.drawPose(c, px, py, actor.dir, actor.moving, performance.now(), 'stand');
       else drawRectPlayer(c, px, py);
     },
   };
@@ -423,6 +508,8 @@ function startGame(
     /** Posisi gambar hasil interpolasi, sudah memakai trik anti-getar. */
     x: number;
     y: number;
+    /** Snapshot bots.viewOf(id) frame ini — diambil SEKALI per frame di render(). */
+    view: BotView;
     item: RenderItem;
   }
 
@@ -436,14 +523,23 @@ function startGame(
       sprite: botSprites.get(cfg.id) ?? null,
       x: a.x,
       y: a.y,
+      view: bots.viewOf(cfg.id),
       item: {
         footY: a.y,
         draw(c: CanvasRenderingContext2D, camX: number, camY: number): void {
           const px = Math.round(bd.x - camX);
           const py = Math.round(bd.y - camY);
           drawShadow(c, px, py);
-          if (bd.sprite) bd.sprite.draw(c, px, py, bd.actor.dir, bd.actor.moving, performance.now());
-          else drawRectPlayer(c, px, py);
+          if (!bd.sprite) {
+            drawRectPlayer(c, px, py);
+            return;
+          }
+          // Saat duduk, arah datang dari sitDir (bot menghadap meja/lawan bicara),
+          // bukan dari arah jalan terakhir. Nilainya tidak diasumsikan apa pun —
+          // sheet sit cuma punya left/right dan drawPose sudah punya fallback idle.
+          const view = bd.view;
+          const dir = view.pose === 'sit' && view.sitDir !== null ? view.sitDir : bd.actor.dir;
+          bd.sprite.drawPose(c, px, py, dir, bd.actor.moving, performance.now(), view.pose);
         },
       },
     };
@@ -510,6 +606,18 @@ function startGame(
       note.open();
     },
   });
+
+  // "Pemain sedang mengetik" dibaca langsung dari input chat lewat DOM — sengaja
+  // TIDAK menambah callback ke ui/chat.ts (file Agen C): mengetik itu urusan
+  // presentasi dunia, bukan bagian kontrak panel.
+  const chatInput = chatRoot.querySelector<HTMLInputElement>('.chat-panel__input');
+  if (chatInput) {
+    chatInput.addEventListener('input', () => {
+      youTypedAt = Date.now();
+    });
+  } else {
+    console.warn('Input chat tidak ditemukan — gelembung "mengetik" pemain nonaktif.');
+  }
 
   /** Papan yang sedang terbuka ikut menyegarkan diri saat isinya berubah. */
   office.onBoard((changed: string): void => {
@@ -591,11 +699,36 @@ function startGame(
 
   // Hook debug untuk harness eval — DEV saja, hilang total dari build produksi.
   if (import.meta.env.DEV) {
-    (window as any).__kyl = { actor, camera, map, screen: { x: 0, y: 0 }, sim: office, bots };
+    (window as any).__kyl = {
+      actor,
+      camera,
+      map,
+      screen: { x: 0, y: 0 },
+      sim: office,
+      bots,
+      botView: (id: string) => bots.viewOf(id),
+      ambient,
+    };
   }
 
   const inputDir: Vec2 = { x: 0, y: 0 };
   let occupantTimer = 0;
+  let ambientTimer = 0;
+
+  /**
+   * Berapa ORANG LAIN yang sedang mengetik di ruangan pemain.
+   * Pemain sendiri TIDAK dihitung: ketikan sendiri sudah terdengar di keyboard
+   * sungguhan, dan menghitungnya membuat ambient menyala saat kantor sebenarnya sepi.
+   */
+  const typingAround = (): number => {
+    if (room === null) return 0;
+    let n = 0;
+    for (const bd of botDraws) {
+      if (office.roomOf(bd.id) !== room.key) continue;
+      if (bots.viewOf(bd.id).typing) n++;
+    }
+    return n;
+  };
 
   const update = (dt: number): void => {
     // Modal terbuka = dunia dijeda untuk pemain: tap dibuang dan arah dianggap nol,
@@ -644,6 +777,14 @@ function startGame(
       occupantTimer = 0;
       refreshOccupants();
     }
+
+    // Ambient mengikuti ruangan yang SEDANG kamu tempati: pindah ruangan =
+    // suasana ikut berubah. setTypingSources sendiri mengabaikan nilai yang sama.
+    ambientTimer += dt;
+    if (ambientTimer >= AMBIENT_POLL_MS / 1000) {
+      ambientTimer = 0;
+      ambient.setTypingSources(typingAround());
+    }
   };
 
   const render = (alpha: number): void => {
@@ -662,11 +803,14 @@ function startGame(
     playerItem.footY = rp.y; // y-sort tetap pakai posisi DUNIA
 
     // Bot: interpolasi + trik anti-getar yang sama persis dengan pemain.
+    // viewOf dipanggil SEKALI per bot per frame lalu dipakai ulang oleh
+    // item.draw dan pass gelembung di bawah.
     for (const bd of botDraws) {
       const bp = bd.actor.renderPos(alpha);
       bd.x = camX + (bp.x - cr.x);
       bd.y = camY + (bp.y - cr.y);
       bd.item.footY = bp.y;
+      bd.view = bots.viewOf(bd.id);
     }
 
     if (import.meta.env.DEV) {
@@ -680,20 +824,38 @@ function startGame(
 
     drawTileLayer(ctx, map, 'floor', camX, camY);
     drawTileLayer(ctx, map, 'walls', camX, camY);
+
+    // Glow meja yang sedang dipakai — SETELAH walls, SEBELUM drawSorted, supaya
+    // cahayanya ada DI BAWAH orang & furnitur (menerangi meja, bukan menyelimuti
+    // sosok yang duduk di depannya).
+    for (const bd of botDraws) {
+      if (bd.view.pose !== 'sit') continue;
+      const seat = bots.sitTileOf(bd.id);
+      if (seat) drawDeskGlow(ctx, seat, camX, camY);
+    }
+
     // furniture_below + furniture_above + pemain + bot semuanya dalam SATU pass
     // y-sort: kanopi menutupi yang di belakangnya, tidak menutupi yang di depannya.
     drawSorted(ctx, sortItems, camX, camY);
 
-    // Indikator bicara digambar PALING AKHIR: fakta "sedang bicara" adalah
-    // informasi dunia yang selalu terlihat (isinya tetap tunduk aturan saksi).
+    // Gelembung digambar PALING AKHIR: "sedang bicara/mengetik" adalah informasi
+    // dunia yang selalu terlihat (ISI pesannya tetap tunduk aturan saksi).
+    // MENGETIK MENANG atas bicara: yang sedang menyusun kalimat berikutnya lebih
+    // informatif daripada sisa gema kalimat sebelumnya.
     const now = Date.now();
-    if (now - youSpokeAt < SPEAK_WINDOW_MS) {
-      drawSpeechBubble(ctx, Math.round(drawX - camX), Math.round(drawY - camY));
+    const dot = typingDot(now);
+
+    if (now - youTypedAt < TYPING_PLAYER_WINDOW_MS) {
+      drawBubble(ctx, Math.round(drawX - camX), Math.round(drawY - camY), dot);
+    } else if (now - youSpokeAt < SPEAK_WINDOW_MS) {
+      drawBubble(ctx, Math.round(drawX - camX), Math.round(drawY - camY), null);
     }
+
     for (const bd of botDraws) {
-      if (now - bots.lastSpokeAt(bd.id) < SPEAK_WINDOW_MS) {
-        drawSpeechBubble(ctx, Math.round(bd.x - camX), Math.round(bd.y - camY));
-      }
+      const px = Math.round(bd.x - camX);
+      const py = Math.round(bd.y - camY);
+      if (bd.view.typing) drawBubble(ctx, px, py, dot);
+      else if (now - bots.lastSpokeAt(bd.id) < SPEAK_WINDOW_MS) drawBubble(ctx, px, py, null);
     }
   };
 
